@@ -128,3 +128,24 @@ Discord チャンネルで `/stackchan` を実行すると、上下左右・正�
 cd stackchan-telepresence-system\pc
 .\.venv\Scripts\python.exe -m pytest -v
 ```
+
+---
+
+## ロードマップ（Roadmap）
+
+### MVP（現在：Windows ホスト PC 対象）
+- **現地ホスト PC**: Windows ＋ USB-C 接続の CoreS3（`M5_BASE` / `TakaoBase` 自動判別）、OBS Virtual Camera（`pyvirtualcam`）、顔モード時の Windows WASAPI（`pycaw`）リップシンク、映像モード時の画面領域キャプチャ（`select-region`）
+- **遠隔操作**: Discord Bot ボタン UI（`/stackchan`）。Discord 通話内での利用に加え、別 Web会議ツール（Google Meet / Zoom / Jitsi Meet 等）と併用する単一アカウント運用にも対応
+- **遠隔参加者の端末**: PC・Android・iPhone からコード変更なしでそのまま利用可能
+  - ※iPhone で別会議ツールを併用する場合は、バックグラウンド移行時もカメラを維持できるようモバイル Web ブラウザではなく **Discord / Google Meet / Zoom 等のネイティブアプリ** の利用を推奨（iPhone は PiP、Android は画面分割または PiP を併用）
+- **現在ステータス**: Stage 1（ローカル実機検証）完了、Stage 2 事前準備完了（対象サーバーへの Bot 招待および実通話検証待ち）
+
+### Post-MVP（今後の拡張予定）
+- **macOS ホスト PC 対応（顔モードの音声リップシンク含む）**
+  - USB シリアル自動検出、Discord Bot、`mss` 画面キャプチャ（macOS の画面収録権限付与）、`pyvirtualcam` / OBS Virtual Camera は概ねそのまま再利用可能
+  - Windows 専用の WASAPI（`pycaw`）に代わる macOS システム音声ピーク取得バックエンドを追加し、Mac ホストでも顔モードのリップシンクに対応予定。評価候補：
+    - **案 A**: BlackHole 仮想オーディオドライバ ＋ macOS「複数出力装置」＋ Python `sounddevice`（最小実装で既存の `LipSyncEnvelope` を再利用可能）
+    - **案 B**: macOS 13 以降の `ScreenCaptureKit` 音声キャプチャ（軽量 Swift ヘルパー経由。協力者側の仮想ドライバ導入が不要）
+- **スマートフォン（Android / iPhone）遠隔参加者の UX 改善**
+  - 映像モードのアスペクト比維持リサイズ拡充（現行のレターボックス表示に加えてセンタークロップ切替等を検討し、縦向き 9:16 のスマホ映像を 320×240 (4:3) の CoreS3 画面で横伸びさせず見やすく表示）
+  - 画面幅の狭いスマートフォン（小型 iPhone 等）で 4 ボタン横並びが折り返す場合の、コンパクトな Discord ボタンラベル／レイアウト調整
