@@ -1,0 +1,119 @@
+"""Unit tests for STP v1 binary framing protocol."""
+
+import struct
+import pytest
+
+from telepresence.protocol import (
+    BoardKind,
+    DisplayMode,
+    Expression,
+    FrameParser,
+    MAX_PAYLOAD_BYTES,
+    MsgType,
+    ServoMoveMode,
+    crc16_ccitt,
+    decode_camera_frame,
+    decode_mode_changed,
+    decode_state,
+    encode_frame,
+    payload_beep,
+    payload_camera_ctrl,
+    payload_hello,
+    payload_lip_sync,
+    payload_ping,
+    payload_servo_config,
+    payload_servo_move,
+    payload_set_mode,
+)
+
+
+def test_crc16_standard_vector():
+    assert crc16_ccitt(b"123456789") == 0x29B1
+
+
+def test_encode_and_parse_roundtrip():
+    raw = encode_frame(MsgType.PING, payload_ping(123456), seq=42)
+    parser = FrameParser()
+    frames = parser.feed(raw)
+    assert len(frames) == 1
+    f = frames[0]
+    assert f.msg_type == MsgType.PING
+    assert f.seq == 42
+    assert struct.unpack("<I", f.payload)[0] == 123456
+    assert parser.crc_errors == 0
+
+
+def test_resync_past_boot_noise_and_split_chunks():
+    f1 = encode_frame(MsgType.HELLO, payload_hello(1), seq=1)
+    f2 = encode_frame(MsgType.SET_MODE, payload_set_mode(DisplayMode.VIDEO), seq=2)
+    stream = b"ESP-ROM:esp32s3-20210327\r\nBuild:Mar 27 2021\r\n" + f1 + b"junkSTP" + f2
+
+    parser = FrameParser()
+    out = []
+    # Feed 3 bytes at a time to verify streaming reassembly
+    for i in range(0, len(stream), 3):
+        out.extend(parser.feed(stream[i : i + 3]))
+
+    assert len(out) == 2
+    assert out[0].msg_type == MsgType.HELLO
+    assert out[1].msg_type == MsgType.SET_MODE
+    assert out[1].payload == b"\x01"
+
+
+def test_crc_corruption_rejected_and_recovers():
+    bad = bytearray(encode_frame(MsgType.PING, payload_ping(1), seq=10))
+    bad[-3] ^= 0xFF  # corrupt payload byte
+    good = encode_frame(MsgType.PING, payload_ping(2), seq=11)
+
+    parser = FrameParser()
+    frames = parser.feed(bytes(bad) + good)
+    assert len(frames) == 1
+    assert frames[0].seq == 11
+    assert parser.crc_errors >= 1
+
+
+def test_payload_size_limit():
+    with pytest.raises(ValueError):
+        encode_frame(MsgType.VIDEO_FRAME, b"\x00" * (MAX_PAYLOAD_BYTES + 1))
+
+
+def test_decode_state_and_camera_and_mode():
+    state_payload = struct.pack(
+        "<BBBBBhhhhhhb",
+        1,  # DisplayMode.VIDEO
+        1,  # camera_enabled
+        1,  # camera_ok
+        1,  # servo_ok
+        1,  # BoardKind.M5_BASE
+        125,  # yaw +12.5
+        -50,  # pitch -5.0
+        -40,
+        40,
+        -10,
+        25,
+        88,
+    )
+    st = decode_state(state_payload)
+    assert st is not None
+    assert st.display_mode == DisplayMode.VIDEO
+    assert st.board_kind == BoardKind.M5_BASE
+    assert st.camera_ok is True
+    assert st.servo_ok is True
+    assert st.yaw_deg == pytest.approx(12.5)
+    assert st.pitch_deg == pytest.approx(-5.0)
+    assert st.battery_pct == 88
+
+    cam = decode_camera_frame(struct.pack("<HH", 320, 240) + b"\xff\xd8\xff\xd9")
+    assert cam == (320, 240, b"\xff\xd8\xff\xd9")
+
+    mc = decode_mode_changed(struct.pack("<BB", 0, 0))
+    assert mc == (DisplayMode.FACE, 0)
+
+
+def test_command_payload_encoders():
+    assert len(payload_servo_move(ServoMoveMode.RELATIVE, 10.5, -3.5, 200)) == 7
+    assert len(payload_servo_config(-40, 40, -10, 25, 460, 620, 60)) == 14
+    assert payload_lip_sync(1.5, Expression.HAPPY) == b"\xff\x01"
+    assert payload_lip_sync(-0.5, Expression.NEUTRAL) == b"\x00\x00"
+    assert payload_camera_ctrl(True, 8, 22) == b"\x01\x08\x16"
+    assert payload_beep(880, 120) == struct.pack("<HH", 880, 120)

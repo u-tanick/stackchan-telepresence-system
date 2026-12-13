@@ -1,0 +1,154 @@
+"""Stage 1 local verification & local operator monitor GUI (OpenCV)."""
+
+from __future__ import annotations
+
+import logging
+import time
+from pathlib import Path
+from typing import Optional
+
+import cv2
+import numpy as np
+
+from .controller import TelepresenceBridge
+from .protocol import DisplayMode, Expression
+from .select_region import select_screen_region_interactive
+from .video_source import CaptureRegion, ScreenRegionSource, TestCardSource, WebcamSource
+
+logger = logging.getLogger(__name__)
+
+# OpenCV waitKeyEx codes on Windows for arrow keys
+KEY_LEFT = 2424832
+KEY_UP = 2490368
+KEY_RIGHT = 2555904
+KEY_DOWN = 2621440
+
+
+def run_local_gui(
+    bridge: TelepresenceBridge,
+    step_deg: float = 10.0,
+    region_file: str = "capture_region.json",
+) -> None:
+    """Interactive OpenCV window showing Stack-chan eye-view + keyboard controls."""
+    window_name = "Stack-chan Telepresence - Local Console"
+    cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
+    cv2.resizeWindow(window_name, 720, 580)
+
+    source_modes = ["testcard", "screen", "webcam"]
+    cur_src_idx = 0
+    if bridge.video_source.name in source_modes:
+        cur_src_idx = source_modes.index(bridge.video_source.name)
+
+    expr_list = [Expression.NEUTRAL, Expression.HAPPY, Expression.SLEEPY, Expression.SURPRISED]
+    expr_idx = 0
+
+    def switch_video_source(name: str) -> None:
+        if name == "testcard":
+            bridge.set_video_source(TestCardSource())
+        elif name == "screen":
+            reg = CaptureRegion.load(region_file)
+            bridge.set_video_source(ScreenRegionSource(region=reg))
+        elif name == "webcam":
+            cam = WebcamSource(0)
+            if cam.ok:
+                bridge.set_video_source(cam)
+            else:
+                cam.close()
+                logger.warning("Webcam unavailable; falling back to testcard")
+                bridge.set_video_source(TestCardSource())
+
+    try:
+        while True:
+            cam = bridge.get_latest_camera_bgr()
+            if cam is None:
+                frame = np.zeros((480, 640, 3), dtype=np.uint8)
+                cv2.putText(
+                    frame,
+                    "Waiting for CoreS3 camera stream...",
+                    (90, 240),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.8,
+                    (180, 210, 240),
+                    2,
+                    cv2.LINE_AA,
+                )
+            else:
+                frame = cv2.resize(cam, (640, 480), interpolation=cv2.INTER_LINEAR)
+
+            st = bridge.state
+            hud = np.zeros((110, 640, 3), dtype=np.uint8)
+            hud[:] = (24, 28, 36)
+
+            conn_str = f"USB:{bridge.device.port}" if bridge.device.connected else "USB:DISCONNECTED"
+            vcam_str = "VCAM:ON" if (bridge.virtual_cam and bridge.virtual_cam.active) else "VCAM:OFF"
+            audio_mode = "SYNTH" if (bridge.audio_meter and bridge.audio_meter.synthetic) else "WASAPI"
+
+            line1 = (
+                f"{conn_str} | Board:{st.board_kind.name} | Mode:{st.display_mode.name} | "
+                f"Cam:{bridge.cam_fps:4.1f}fps | {vcam_str}"
+            )
+            line2 = (
+                f"Yaw:{st.yaw_deg:+5.1f} [{st.yaw_min_deg}..{st.yaw_max_deg}]  "
+                f"Pitch:{st.pitch_deg:+5.1f} [{st.pitch_min_deg}..{st.pitch_max_deg}] | "
+                f"Audio:{audio_mode}({bridge.last_mouth_level:.2f}) | VidSrc:{bridge.video_source.name}"
+            )
+            line3 = (
+                "Keys: Arrows/WASD=Move  H=Home  M=Mode  V=VidSrc  R=ROI  "
+                "T=AudioTest  E=Expr  P=Snap  Q=Quit"
+            )
+
+            cv2.putText(hud, line1, (10, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (120, 230, 170), 1, cv2.LINE_AA)
+            cv2.putText(hud, line2, (10, 56), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (220, 230, 245), 1, cv2.LINE_AA)
+            cv2.putText(hud, line3, (10, 88), cv2.FONT_HERSHEY_SIMPLEX, 0.43, (160, 180, 210), 1, cv2.LINE_AA)
+
+            combined = np.vstack([frame, hud])
+            cv2.imshow(window_name, combined)
+
+            key = cv2.waitKeyEx(33)
+            if key == -1:
+                continue
+            low = key & 0xFF
+
+            if low in (ord("q"), ord("Q"), 27):
+                break
+            elif key == KEY_LEFT or low in (ord("a"), ord("A")):
+                bridge.device.move_relative(-step_deg, 0.0)
+            elif key == KEY_RIGHT or low in (ord("d"), ord("D")):
+                bridge.device.move_relative(+step_deg, 0.0)
+            elif key == KEY_UP or low in (ord("w"), ord("W")):
+                bridge.device.move_relative(0.0, +step_deg * 0.7)
+            elif key == KEY_DOWN or low in (ord("s"), ord("S")):
+                bridge.device.move_relative(0.0, -step_deg * 0.7)
+            elif low in (ord("h"), ord("H")):
+                bridge.device.go_home()
+            elif low in (ord("m"), ord("M")):
+                next_mode = (
+                    DisplayMode.VIDEO if st.display_mode == DisplayMode.FACE else DisplayMode.FACE
+                )
+                bridge.device.set_mode(next_mode)
+            elif low in (ord("v"), ord("V")):
+                cur_src_idx = (cur_src_idx + 1) % len(source_modes)
+                switch_video_source(source_modes[cur_src_idx])
+            elif low in (ord("r"), ord("R")):
+                reg = select_screen_region_interactive(save_path=region_file)
+                if reg is not None:
+                    bridge.set_video_source(ScreenRegionSource(region=reg))
+                    cur_src_idx = source_modes.index("screen")
+            elif low in (ord("t"), ord("T")):
+                if bridge.audio_meter is not None:
+                    bridge.audio_meter.synthetic = not bridge.audio_meter.synthetic
+                    logger.info("Synthetic audio lip-sync test: %s", bridge.audio_meter.synthetic)
+            elif low in (ord("e"), ord("E")):
+                expr_idx = (expr_idx + 1) % len(expr_list)
+                bridge.set_expression(expr_list[expr_idx])
+                logger.info("Expression -> %s", expr_list[expr_idx].name)
+            elif low in (ord("p"), ord("P")):
+                jpg = bridge.get_latest_camera_jpeg()
+                if jpg:
+                    out_dir = Path("captures")
+                    out_dir.mkdir(exist_ok=True)
+                    out_path = out_dir / f"cam_{int(time.time())}.jpg"
+                    out_path.write_bytes(jpg)
+                    logger.info("Saved camera snapshot -> %s", out_path)
+    finally:
+        cv2.destroyAllWindows()

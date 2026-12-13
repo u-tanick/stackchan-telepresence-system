@@ -1,0 +1,200 @@
+"""Core TelepresenceBridge orchestrating USB device, audio lip-sync, video streaming, and virtual cam."""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from typing import Callable, Optional
+
+import cv2
+import numpy as np
+
+from .audio_meter import SystemAudioMeter
+from .device import StackchanDevice
+from .protocol import DeviceState, DisplayMode, Expression
+from .video_source import TestCardSource, VideoSource
+from .virtual_cam import VirtualCameraOutput
+
+logger = logging.getLogger(__name__)
+
+
+class TelepresenceBridge:
+    """Bridges CoreS3 with PC audio, remote video capture, virtual camera, and remote UIs."""
+
+    def __init__(
+        self,
+        device: StackchanDevice,
+        audio_meter: Optional[SystemAudioMeter] = None,
+        video_source: Optional[VideoSource] = None,
+        virtual_cam: Optional[VirtualCameraOutput] = None,
+        camera_fps: int = 8,
+        camera_quality: int = 70,
+        video_fps: int = 8,
+        video_quality: int = 62,
+        lip_sync_hz: int = 20,
+    ) -> None:
+        self.device = device
+        self.audio_meter = audio_meter
+        self.video_source: VideoSource = video_source or TestCardSource()
+        self.virtual_cam = virtual_cam
+        self.camera_fps = camera_fps
+        self.camera_quality = camera_quality
+        self.video_fps = video_fps
+        self.video_quality = video_quality
+        self.lip_sync_hz = lip_sync_hz
+
+        self._running = False
+        self._thread: Optional[threading.Thread] = None
+        self._frame_lock = threading.Lock()
+        self._latest_cam_bgr: Optional[np.ndarray] = None
+        self._latest_cam_jpeg: Optional[bytes] = None
+        self._cam_frame_count = 0
+        self._cam_fps_estimate = 0.0
+        self._cam_fps_window_start = time.monotonic()
+        self._cam_fps_window_frames = 0
+        self._expression = Expression.NEUTRAL
+        self._last_mouth_level = 0.0
+        self._video_tx_count = 0
+
+        self.on_mode_changed: Optional[Callable[[DisplayMode, int], None]] = None
+
+        self.device.on_camera_frame = self._on_camera_frame
+        self.device.on_mode_changed = self._on_mode_changed
+
+    @property
+    def state(self) -> DeviceState:
+        return self.device.state
+
+    @property
+    def cam_frame_count(self) -> int:
+        return self._cam_frame_count
+
+    @property
+    def cam_fps(self) -> float:
+        return self._cam_fps_estimate
+
+    @property
+    def last_mouth_level(self) -> float:
+        return self._last_mouth_level
+
+    @property
+    def video_tx_count(self) -> int:
+        return self._video_tx_count
+
+    def set_video_source(self, source: VideoSource) -> None:
+        old = self.video_source
+        self.video_source = source
+        if old is not None and old is not source:
+            try:
+                old.close()
+            except Exception:
+                pass
+
+    def set_expression(self, expr: Expression) -> None:
+        self._expression = expr
+
+    def get_latest_camera_bgr(self) -> Optional[np.ndarray]:
+        with self._frame_lock:
+            return None if self._latest_cam_bgr is None else self._latest_cam_bgr.copy()
+
+    def get_latest_camera_jpeg(self) -> Optional[bytes]:
+        with self._frame_lock:
+            return self._latest_cam_jpeg
+
+    def start(self, enable_camera: bool = True) -> None:
+        if self._running:
+            return
+        self._running = True
+        self.device.start()
+        # Synchronize initial state & enable camera streaming
+        st = self.device.wait_for_state(timeout=2.5)
+        if st is not None:
+            logger.info(
+                "Synced with CoreS3: board=%s mode=%s cam_ok=%s servo_ok=%s yaw=%.1f pitch=%.1f",
+                st.board_kind.name,
+                st.display_mode.name,
+                st.camera_ok,
+                st.servo_ok,
+                st.yaw_deg,
+                st.pitch_deg,
+            )
+        if enable_camera:
+            self.device.set_camera(True, fps_max=self.camera_fps, quality=self.camera_quality)
+
+        self._thread = threading.Thread(target=self._upstream_loop, name="tp-upstream", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._running = False
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+            self._thread = None
+        if self.device.connected:
+            self.device.set_camera(False)
+        self.device.stop()
+        if self.video_source is not None:
+            self.video_source.close()
+        if self.audio_meter is not None:
+            self.audio_meter.close()
+        if self.virtual_cam is not None:
+            self.virtual_cam.close()
+
+    def _on_camera_frame(self, width: int, height: int, jpeg_bytes: bytes) -> None:
+        arr = np.frombuffer(jpeg_bytes, dtype=np.uint8)
+        bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if bgr is None:
+            return
+        with self._frame_lock:
+            self._latest_cam_bgr = bgr
+            self._latest_cam_jpeg = jpeg_bytes
+            self._cam_frame_count += 1
+            self._cam_fps_window_frames += 1
+            now = time.monotonic()
+            dt = now - self._cam_fps_window_start
+            if dt >= 1.0:
+                self._cam_fps_estimate = self._cam_fps_window_frames / dt
+                self._cam_fps_window_frames = 0
+                self._cam_fps_window_start = now
+
+        if self.virtual_cam is not None and self.virtual_cam.active:
+            self.virtual_cam.send_bgr(bgr)
+
+    def _on_mode_changed(self, mode: DisplayMode, source: int) -> None:
+        src_name = "CoreS3 touch long-press" if source == 0 else "PC command"
+        logger.info("Display mode changed -> %s (source: %s)", mode.name, src_name)
+        if self.on_mode_changed is not None:
+            self.on_mode_changed(mode, source)
+
+    def _upstream_loop(self) -> None:
+        """Mode-aware upstream pump: LIP_SYNC in Face mode, VIDEO_FRAME in Video mode."""
+        last_lip = 0.0
+        last_vid = 0.0
+        lip_period = 1.0 / max(1, self.lip_sync_hz)
+        vid_period = 1.0 / max(1, self.video_fps)
+
+        while self._running:
+            if not self.device.connected:
+                time.sleep(0.1)
+                continue
+
+            now = time.monotonic()
+            mode = self.device.state.display_mode
+
+            if mode == DisplayMode.FACE:
+                if now - last_lip >= lip_period:
+                    last_lip = now
+                    level = self.audio_meter.read_level() if self.audio_meter is not None else 0.0
+                    self._last_mouth_level = level
+                    self.device.send_lip_sync(level, self._expression)
+                time.sleep(0.01)
+            else:
+                if now - last_vid >= vid_period:
+                    last_vid = now
+                    src = self.video_source
+                    if src is not None:
+                        jpg = src.grab_jpeg(quality=self.video_quality)
+                        if jpg:
+                            if self.device.send_video_frame(jpg):
+                                self._video_tx_count += 1
+                time.sleep(0.015)
