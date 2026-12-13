@@ -4,7 +4,7 @@
 
 物理的に現地へ参加できない遠隔参加者が、テーブル上に置かれたｽﾀｯｸﾁｬﾝを自身の分身（アバター）として操作し、**視線（首振り）の制御・視点カメラ映像の共有・顔アバター（リップシンク）と参加者映像の 2 モード切替** を実現するテレプレゼンスシステムです。
 
-MVP では **Discord ＋ BotボタンUI**（スマホ・タブレット・PC からタップ操作可能）および **USB-C 有線 1 本（給電＋バイナリ通信）** を採用しています。
+MVP では **Discord Bot ボタン UI（`/stackchan`）**（スマホ・タブレット・PC からタップ操作可能）および **USB-C 有線 1 本（給電＋バイナリ通信）** を採用しています。通話は Discord のほか、**Google Meet / Jitsi Meet 等の別 Web会議ツール＋Discord Bot ボタン専用** の構成にも対応しています。
 
 ---
 
@@ -12,7 +12,7 @@ MVP では **Discord ＋ BotボタンUI**（スマホ・タブレット・PC か
 
 ```
 [遠隔参加者 (PC / スマホ / タブレット)]
-   │  Discord 通話（音声・ビデオ）＋ BotボタンUI (/stackchan)
+   │  Web会議通話 (Discord / Google Meet / Jitsi) ＋ Discord BotボタンUI (/stackchan)
    ▼
 [現地 PC (Windows / Python)]
    ├── Discord Bot (discord.py) ─────────► 首振り・モード・表情コマンド
@@ -65,21 +65,35 @@ stackchan-telepresence-system/
 │   └── tests/                   # pytest ユニットテスト
 └── docs/
     ├── protocol.md                  # USB バイナリプロトコル仕様 (STP v1)
-    ├── setup_guide.md               # セットアップ手順書（FW書き込み・PC環境・OBS・Discord Bot）
+    ├── setup_guide.md               # セットアップ手順書（新規PC・OBS・Discord Bot作成/招待・FW書き込み）
     ├── verification_stage1_local.md # Stage 1 ローカル検証手順書（PC＋USB接続のみ）
-    └── verification_stage2_discord.md # Stage 2 Web会議検証手順書（Discord連携）
+    └── verification_stage2_discord.md # Stage 2 Web会議検証手順書（Discord / Google Meet・Jitsi連携）
 ```
 
 ---
 
-## クイックスタート
+## クイックスタート（新規 Windows PC 向け）
 
-### 1. セットアップ
-詳細な手順は [docs/setup_guide.md](docs/setup_guide.md) を参照してください。
+> **Note:** 手元の CoreS3 にファームウェアが書き込み済みの場合、ESP-IDF は不要で以下の PC 側手順だけで動作します。ファームウェアのビルド・書き込みが必要な場合は [docs/setup_guide.md §8](docs/setup_guide.md#8-初回fw変更時のみcores3-ファームウェアのビルドと書き込み) を参照してください。
+
+### 1. クローンと Python 環境構築
+```powershell
+git clone https://github.com/u-tanick/stackchan-telepresence-system.git
+cd stackchan-telepresence-system\pc
+
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -e . --no-deps
+.\.venv\Scripts\python.exe -m pip install pyvirtualcam
+```
+
+OBS Studio の導入・仮想カメラ登録・Discord Bot の作成／既存サーバーへの招待・`DISCORD_BOT_TOKEN` の Windows ユーザー環境変数設定（推奨ハイブリッド構成）の詳細は **[docs/setup_guide.md](docs/setup_guide.md)** を参照してください。
 
 ### 2. Stage 1：ローカル検証（PC ＋ USB接続ｽﾀｯｸﾁｬﾝのみ）
 ```powershell
-cd pc
+cd stackchan-telepresence-system\pc
+
 # 疎通・ハードウェア確認
 .\.venv\Scripts\python.exe -m telepresence probe
 
@@ -91,22 +105,26 @@ cd pc
 ```
 詳細は [docs/verification_stage1_local.md](docs/verification_stage1_local.md) を参照してください。
 
-### 3. Stage 2：Discord Web会議連携（MVP）
+### 3. Stage 2：Web会議連携（Discord BotボタンUI ＋ OBS Virtual Camera）
 ```powershell
-cd pc
-# Discord 通話画面の遠隔参加者枠を選択
+cd stackchan-telepresence-system\pc
+
+# （初回のみ）Web会議画面の遠隔参加者枠を選択
 .\.venv\Scripts\python.exe -m telepresence select-region --output capture_region.json
 
-# Discord Bot + テレプレゼンス中継を起動（事前に pc/.env へ DISCORD_BOT_TOKEN を設定）
+# Discord Bot + テレプレゼンス中継を起動（DISCORD_BOT_TOKEN は Windows ユーザー環境変数に設定推奨）
 .\.venv\Scripts\python.exe -m telepresence discord
+
+# Bot 操作だけ先にテストカードで確認したい場合
+.\.venv\Scripts\python.exe -m telepresence discord --video-source testcard
 ```
-Discord チャンネルで `/stackchan` を実行すると、上下左右・正面復帰・移動幅切替・表示モード切替・表情切替のボタン操作パネルが表示されます。詳細は [docs/verification_stage2_discord.md](docs/verification_stage2_discord.md) を参照してください。
+Discord チャンネルで `/stackchan` を実行すると、上下左右・正面復帰・移動幅切替・表示モード切替・表情切替のボタン操作パネルが表示されます。Google Meet / Jitsi Meet との併用（単一 Discord アカウントでの一人テスト手順含む）は [docs/verification_stage2_discord.md](docs/verification_stage2_discord.md) を参照してください。
 
 ---
 
 ## テスト実行（PC 側ユニットテスト）
 
 ```powershell
-cd pc
+cd stackchan-telepresence-system\pc
 .\.venv\Scripts\python.exe -m pytest -v
 ```
