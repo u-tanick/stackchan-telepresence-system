@@ -118,7 +118,7 @@ cd stackchan-telepresence-system\pc
 # Bot 操作だけ先にテストカードで確認したい場合
 .\.venv\Scripts\python.exe -m telepresence discord --video-source testcard
 ```
-Discord チャンネルで `/stackchan` を実行すると、上下左右・正面復帰・移動幅切替・表示モード切替・表情切替のボタン操作パネルが表示されます。Google Meet / Jitsi Meet との併用（単一 Discord アカウントでの一人テスト手順含む）は [docs/verification_stage2_discord.md](docs/verification_stage2_discord.md) を参照してください。
+Discord チャンネルで `/stackchan` を実行すると、上下左右・正面復帰・移動幅切替・表示モード切替・表情切替のボタン操作パネルが表示されます。複数人会議での運用パターン（オープン操作／ロール制限／スピーカービュー連携）、スマホ（Android / iPhone）参加時のコツ、Google Meet / Jitsi 併用手順は [docs/verification_stage2_discord.md](docs/verification_stage2_discord.md) を、既存サーバーへの Bot 招待 3 パターンは [docs/setup_guide.md §4.3](docs/setup_guide.md#43-既存共有サーバーへ-bot-を招待する手順権限に応じた-3-パターン) を参照してください。
 
 ---
 

@@ -98,23 +98,42 @@ MVP では **Discord Bot ボタン UI（`/stackchan`）** でｽﾀｯｸﾁｬ�
    - 必要なのは **Bot Token** です（General Information にある `Application ID` や `Public Key` ではありません）。
    - Bot トークンはパスワードと同等です。**他人への共有や Git リポジトリへのコミットは絶対にしないでください**。
 
-### 4.3 他人が管理者の既存サーバーへ Bot を招待する手順（Public Bot ON → OFF）
-自分がサーバー管理者ではない既存サーバーへ招待する場合、`Public Bot` が OFF のままだと管理者が招待リンクを開いた際にエラーになります。以下のチェックリスト順で進めてください：
+### 4.3 既存・共有サーバーへ Bot を招待する手順（権限に応じた 3 パターン）
+既存の共有サーバーへ Bot を追加する場合、サーバー内の権限状況に応じて以下の 3 パターンから選択してください。
 
-1. [ ] Developer Portal の **Bot** タブで **Public Bot（公開Bot）** を **一時的に ON** にして **Save Changes** を押す。
-2. [ ] 左メニューの **OAuth2 → URL Generator** を開き、以下をチェックする：
+| パターン | 向いている状況 | Public Bot 設定 | 特徴 |
+| --- | --- | --- | --- |
+| **パターン A（推奨）** | 管理者が一時的にロール付与できる | 終始 **OFF** のまま | **`サーバー管理` 権限のみ**で自分で招待でき最も安全 |
+| **パターン B** | 招待 URL だけ管理者へ渡したい | 招待時のみ **ON → OFF** | ロール付与不要。URL と Bot 名だけ共有して認証してもらう |
+| **パターン C** | チーム公式 Bot として管理者が管理 | 任意（通常 OFF） | 管理者が作成・招待し、トークンを安全な経路で共有する |
+
+#### パターン A（推奨）：管理者に「サーバー管理」権限だけ一時付与してもらう
+フルの `管理者（Administrator）` 権限は不要です。**`サーバー管理（Manage Server）`** 権限があれば自分の Bot を自分で招待できます：
+1. [ ] サーバー管理者に、自分のアカウントへ **`サーバー管理（Manage Server）`** 権限のみのロールを一時付与してもらう。
+2. [ ] Developer Portal の **Bot** タブで **Public Bot は OFF のまま**、左メニュー **OAuth2 → URL Generator** を開いて以下をチェックする：
    - **Scopes**: `bot`、`applications.commands`
-   - **Bot Permissions**:
-     - `Send Messages（メッセージを送る）`
-     - `Read Message History（メッセージ履歴を読む）`
-     - `Embed Links（リンクを埋め込み）`
+   - **Bot Permissions**: `Send Messages（メッセージを送る）`、`Read Message History（メッセージ履歴を読む）`、`Embed Links（リンクを埋め込み）`
+3. [ ] 生成された **Generated URL** を自分で開き、対象サーバーを選択して認証する。
+4. [ ] サーバーのメンバー一覧に Bot が入ったことを確認したら、管理者に一時ロール（`サーバー管理`）を外してもらう（※外した後も Bot はそのまま正常動作します）。
+5. [ ] （任意）誤操作防止のため `pc\.env` に `DISCORD_CHANNEL_ID`（および必要に応じて `DISCORD_ALLOWED_ROLE_ID`）を設定する。
+
+#### パターン B：招待 URL だけを管理者へ渡して認証してもらう（Public Bot ON → OFF）
+ロール付与が難しい場合は、招待時だけ一時的に `Public Bot` を ON にします（OFF のままだと管理者が URL を開いた際にエラーになります）：
+1. [ ] Developer Portal の **Bot** タブで **Public Bot（公開Bot）** を **一時的に ON** にして **Save Changes** を押す。
+2. [ ] 左メニュー **OAuth2 → URL Generator** で、パターン A と同じ Scopes（`bot`、`applications.commands`）と Bot Permissions（`Send Messages`、`Read Message History`、`Embed Links`）をチェックする。
 3. [ ] 画面下部の **Generated URL** をコピーし、サーバー管理者へ **「Bot 名」と「Generated URL」のみ** を共有する（※トークンは絶対に送らないこと）。
 4. [ ] サーバー管理者に URL を開いてもらい、対象サーバーを選択して認証してもらう。
 5. [ ] 対象サーバーのメンバー一覧に Bot が追加されたことを確認したら、すぐに Developer Portal の **Bot** タブへ戻り、**Public Bot（公開Bot）を OFF に戻して Save Changes** を押す。
-6. [ ] （任意）特定チャンネル以外からの誤操作を防ぐため、対象チャンネル ID を `pc\.env` の `DISCORD_CHANNEL_ID` に設定する。
+6. [ ] （任意）特定チャンネル・ロールに操作を限定したい場合は `pc\.env` の `DISCORD_CHANNEL_ID` / `DISCORD_ALLOWED_ROLE_ID` を設定する。
+
+#### パターン C：サーバー管理者がチーム所有の Bot として作成・管理する
+常設のチーム共有 Bot として運用したい場合の方式です：
+1. [ ] サーバー管理者が自身のアカウントで §4.1〜4.2 の手順で Bot を作成し、対象サーバーへ招待する。
+2. [ ] 管理者が取得した Bot トークンを安全な経路（DM 等、公開チャンネルや Git 以外）で現地ホスト PC 担当者へ共有する。
+3. [ ] ホスト PC 担当者は受け取ったトークンを §5.1 の手順で Windows ユーザー環境変数 `DISCORD_BOT_TOKEN` に設定する（※トークン再発行や Bot 設定変更は管理者経由になります）。
 
 ### 4.4 （補足）一人検証向けの最速オプション：自分の無料テストサーバーを作る
-Discord アプリ上で自分の無料サーバーを新規作成した場合、自分自身がオーナーのため **Public Bot は終始 OFF のまま** §4.3 の手順 2〜4（自分で URL を開いて追加）だけで即座に招待・検証できます。
+Discord アプリ上で自分の無料サーバーを新規作成した場合、自分自身がオーナーのため **Public Bot は終始 OFF のまま** パターン A の手順 2〜3（自分で URL を開いて追加）だけで即座に招待・検証できます。
 
 ---
 
