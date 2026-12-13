@@ -1,0 +1,27 @@
+# ESP-IDF firmware build outputs
+firmware/build/
+firmware/build-*/
+firmware/managed_components/
+firmware/dependencies.lock
+firmware/sdkconfig
+firmware/sdkconfig.old
+
+# Python virtual environments & caches
+.venv/
+pc/.venv/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local secrets & runtime configs
+.env
+pc/.env
+*.local.json
+captures/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
