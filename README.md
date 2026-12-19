@@ -118,7 +118,7 @@ cd stackchan-telepresence-system\pc
 # Bot 操作だけ先にテストカードで確認したい場合
 .\.venv\Scripts\python.exe -m telepresence discord --video-source testcard
 ```
-Discord チャンネルで `/stackchan` を実行すると、上下左右（固定 12°/8°）・`正面` 復帰・3 つの専用表示モードボタン（`表示モード：ｽﾀｯｸﾁｬﾝの顔`／`表示モード：カメラ映像（そのまま）`／`表示モード：カメラ映像（プライバシー保護）`、選択中は緑ハイライト＆CoreS3 タッチ切替時も自動同期）・6 表情切替（通常／うれしい／おどろき／怒った／かなしい／ぎもん）の 18 ボタン操作パネルが表示されます。複数人会議での運用パターン（オープン操作／ロール制限／スピーカービュー連携）、スマホ（Android / iPhone）参加時のコツ、Google Meet / Jitsi 併用手順は [docs/verification_stage2_discord.md](docs/verification_stage2_discord.md) を、既存サーバーへの Bot 招待 3 パターンは [docs/setup_guide.md §4.3](docs/setup_guide.md#43-既存共有サーバーへ-bot-を招待する手順権限に応じた-3-パターン) を参照してください。
+Discord チャンネルで `/stackchan` を実行すると、上下左右（固定 15°/10°）・`正面` 復帰・3 つの専用表示モードボタン（`表示モード：ｽﾀｯｸﾁｬﾝの顔`／`表示モード：カメラ映像（そのまま）`／`表示モード：カメラ映像（プライバシー保護）`、選択中は緑ハイライト＆CoreS3 タッチ切替時も自動同期）・6 表情切替（通常／うれしい／おどろき／怒った／かなしい／ぎもん）の 18 ボタン操作パネルが表示されます。複数人会議での運用パターン（オープン操作／ロール制限／スピーカービュー連携）、スマホ（Android / iPhone）参加時のコツ、Google Meet / Jitsi 併用手順は [docs/verification_stage2_discord.md](docs/verification_stage2_discord.md) を、既存サーバーへの Bot 招待 3 パターンは [docs/setup_guide.md §4.3](docs/setup_guide.md#43-既存共有サーバーへ-bot-を招待する手順権限に応じた-3-パターン) を参照してください。
 
 ---
 

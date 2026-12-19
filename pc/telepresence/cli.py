@@ -111,7 +111,11 @@ def cmd_verify_stage1(args: argparse.Namespace) -> int:
             return 2
 
         rtt = dev.ping(timeout=1.5)
-        print(f"[1/7] Handshake & Ping: board={st.board_kind.name}, rtt={rtt:.1f}ms, cam_ok={st.camera_ok}, servo_ok={st.servo_ok}")
+        print(
+            f"[1/7] Handshake & Ping: board={st.board_kind.name}, rtt={rtt:.1f}ms, "
+            f"cam_ok={st.camera_ok}, servo_ok={st.servo_ok}, "
+            f"limits=yaw[{st.yaw_min_deg}..{st.yaw_max_deg}] pitch[{st.pitch_min_deg}..{st.pitch_max_deg}]"
+        )
 
         # 2. Safe small-angle servo sweep
         print("[2/7] Servo test (safe small offsets: +10/-10 yaw, +8/-5 pitch, home)...")
@@ -207,7 +211,12 @@ def cmd_local(args: argparse.Namespace) -> int:
     )
     bridge.start(enable_camera=True)
     try:
-        run_local_gui(bridge, step_deg=args.step_deg, region_file=args.region_file)
+        run_local_gui(
+            bridge,
+            step_deg=args.step_deg,
+            pitch_step_deg=args.pitch_step_deg,
+            region_file=args.region_file,
+        )
     finally:
         bridge.stop()
     return 0
@@ -298,7 +307,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_loc.add_argument("--port", default=None)
     p_loc.add_argument("--video-source", choices=["testcard", "screen", "webcam"], default="testcard")
     p_loc.add_argument("--region-file", default="capture_region.json")
-    p_loc.add_argument("--step-deg", type=float, default=10.0)
+    p_loc.add_argument("--step-deg", type=float, default=15.0)
+    p_loc.add_argument("--pitch-step-deg", type=float, default=10.0)
     p_loc.add_argument("--camera-fps", type=int, default=8)
     p_loc.add_argument("--camera-quality", type=int, default=70)
     p_loc.add_argument("--privacy-block-size", type=int, default=10)

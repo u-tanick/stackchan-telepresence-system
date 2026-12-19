@@ -461,8 +461,8 @@ void display_task_entry(void* arg)
             }
             const auto expr =
                 static_cast<Expression>(st->expression.load(std::memory_order_relaxed));
-            const float gaze_x = std::clamp(yaw_deg / 40.0f, -1.0f, 1.0f);
-            const float gaze_y = std::clamp(-pitch_deg / 25.0f, -1.0f, 1.0f);
+            const float gaze_x = std::clamp(yaw_deg / 75.0f, -1.0f, 1.0f);
+            const float gaze_y = std::clamp(-pitch_deg / 90.0f, -1.0f, 1.0f);
 
             avatar.render(canvas, now, mouth_open, expr, gaze_x, gaze_y, usb_connected);
         } else {

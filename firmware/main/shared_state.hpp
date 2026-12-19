@@ -60,10 +60,10 @@ struct SharedState {
     std::atomic<std::int16_t> current_pitch_x10{0};
     std::atomic<std::uint16_t> servo_speed{220};
 
-    std::atomic<std::int16_t> yaw_min_deg{-40};
-    std::atomic<std::int16_t> yaw_max_deg{40};
+    std::atomic<std::int16_t> yaw_min_deg{-75};
+    std::atomic<std::int16_t> yaw_max_deg{75};
     std::atomic<std::int16_t> pitch_min_deg{-10};
-    std::atomic<std::int16_t> pitch_max_deg{25};
+    std::atomic<std::int16_t> pitch_max_deg{90};
     std::atomic<std::uint16_t> yaw_zero_raw{460};
     std::atomic<std::uint16_t> pitch_zero_raw{620};
     std::atomic<std::uint16_t> auto_home_sec{0};

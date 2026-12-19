@@ -85,6 +85,8 @@ def test_build_status_embed_online():
     field_values = " ".join(f.value for f in embed.fields)
     assert "COM3" in field_values
     assert "+10.5°" in field_values
+    assert "-75..75°" in field_values
+    assert "-10..90°" in field_values
     assert "顔モード" in field_values
     assert "うれしい" in field_values
 
@@ -155,11 +157,11 @@ def test_discord_view_18_button_layout_dedicated_modes_and_6_expressions():
                 response=SimpleNamespace(edit_message=_edit_message),
             )
 
-        # Direction button uses fixed default step (12 deg yaw / 8 deg pitch)
+        # Direction button uses fixed default step (15 deg yaw / 10 deg pitch)
         captured = {}
         await by_label["↗"].callback(_make_interaction("Alice", captured))
         assert bridge.device.move_calls[-1] == (DEFAULT_YAW_STEP_DEG, DEFAULT_PITCH_STEP_DEG)
-        assert bridge.device.move_calls[-1] == (12.0, 8.0)
+        assert bridge.device.move_calls[-1] == (15.0, 10.0)
 
         # Clicking each of the 3 dedicated mode buttons switches mode and updates green highlight
         mode_sequence = [

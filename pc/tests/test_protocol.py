@@ -6,12 +6,14 @@ import pytest
 from telepresence.protocol import (
     ACTIVE_EXPRESSIONS,
     BoardKind,
+    DeviceState,
     DisplayMode,
     Expression,
     FrameParser,
     MAX_PAYLOAD_BYTES,
     MsgType,
     ServoMoveMode,
+    clamp_servo_angles,
     crc16_ccitt,
     decode_camera_frame,
     decode_mode_changed,
@@ -43,6 +45,23 @@ def test_encode_and_parse_roundtrip():
     assert f.seq == 42
     assert struct.unpack("<I", f.payload)[0] == 123456
     assert parser.crc_errors == 0
+
+
+def test_servo_default_limits_and_relative_clamping():
+    st = DeviceState()
+    assert (st.yaw_min_deg, st.yaw_max_deg) == (-75, 75)
+    assert (st.pitch_min_deg, st.pitch_max_deg) == (-10, 90)
+
+    # Repeated +15 deg yaw / +10 deg pitch relative steps clamp cleanly at +75 / +90
+    yaw, pitch = 0.0, 0.0
+    for _ in range(12):
+        yaw, pitch = clamp_servo_angles(yaw + 15.0, pitch + 10.0, st)
+    assert (yaw, pitch) == (75.0, 90.0)
+
+    # Repeated -15 deg yaw / -10 deg pitch relative steps clamp cleanly at -75 / -10
+    for _ in range(15):
+        yaw, pitch = clamp_servo_angles(yaw - 15.0, pitch - 10.0, st)
+    assert (yaw, pitch) == (-75.0, -10.0)
 
 
 def test_resync_past_boot_noise_and_split_chunks():
@@ -89,10 +108,10 @@ def test_decode_state_and_camera_and_mode():
         1,  # BoardKind.M5_BASE
         125,  # yaw +12.5
         -50,  # pitch -5.0
-        -40,
-        40,
+        -75,
+        75,
         -10,
-        25,
+        90,
         88,
     )
     st = decode_state(state_payload)
@@ -103,6 +122,10 @@ def test_decode_state_and_camera_and_mode():
     assert st.servo_ok is True
     assert st.yaw_deg == pytest.approx(12.5)
     assert st.pitch_deg == pytest.approx(-5.0)
+    assert st.yaw_min_deg == -75
+    assert st.yaw_max_deg == 75
+    assert st.pitch_min_deg == -10
+    assert st.pitch_max_deg == 90
     assert st.battery_pct == 88
 
     cam = decode_camera_frame(struct.pack("<HH", 320, 240) + b"\xff\xd8\xff\xd9")
@@ -113,8 +136,8 @@ def test_decode_state_and_camera_and_mode():
 
 
 def test_command_payload_encoders():
-    assert len(payload_servo_move(ServoMoveMode.RELATIVE, 10.5, -3.5, 200)) == 7
-    assert len(payload_servo_config(-40, 40, -10, 25, 460, 620, 60)) == 14
+    assert len(payload_servo_move(ServoMoveMode.RELATIVE, 15.0, -10.0, 200)) == 7
+    assert len(payload_servo_config(-75, 75, -10, 90, 460, 620, 60)) == 14
     assert payload_lip_sync(1.5, Expression.HAPPY) == b"\xff\x01"
     assert payload_lip_sync(-0.5, Expression.NEUTRAL) == b"\x00\x00"
     assert payload_camera_ctrl(True, 8, 70) == b"\x01\x08\x46"
@@ -134,7 +157,7 @@ def test_video_privacy_mode_protocol_roundtrip_and_cycle():
     # STATE decode with DisplayMode.VIDEO_PRIVACY (2)
     state_payload = struct.pack(
         "<BBBBBhhhhhhb",
-        2, 1, 1, 1, 1, 0, 0, -40, 40, -10, 25, 90
+        2, 1, 1, 1, 1, 0, 0, -75, 75, -10, 90, 90
     )
     st = decode_state(state_payload)
     assert st is not None
@@ -175,3 +198,20 @@ def test_all_expressions_lip_sync_encode_and_parse_roundtrip():
         assert frames[0].msg_type == MsgType.LIP_SYNC
         assert frames[0].payload == bytes([128, expected_id])
     assert parser.crc_errors == 0
+
+
+def test_servo_default_limits_and_relative_clamping():
+    st = DeviceState()
+    assert (st.yaw_min_deg, st.yaw_max_deg) == (-75, 75)
+    assert (st.pitch_min_deg, st.pitch_max_deg) == (-10, 90)
+
+    # Repeated +15 deg yaw / +10 deg pitch relative steps clamp cleanly at +75 / +90
+    yaw, pitch = 0.0, 0.0
+    for _ in range(12):
+        yaw, pitch = clamp_servo_angles(yaw + 15.0, pitch + 10.0, st)
+    assert (yaw, pitch) == (75.0, 90.0)
+
+    # Repeated -15 deg yaw / -10 deg pitch relative steps clamp cleanly at -75 / -10
+    for _ in range(15):
+        yaw, pitch = clamp_servo_angles(yaw - 15.0, pitch - 10.0, st)
+    assert (yaw, pitch) == (-75.0, -10.0)

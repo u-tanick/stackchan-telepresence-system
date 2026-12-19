@@ -16,8 +16,8 @@ from .protocol import DisplayMode, Expression
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_YAW_STEP_DEG = 12.0
-DEFAULT_PITCH_STEP_DEG = 8.0
+DEFAULT_YAW_STEP_DEG = 15.0
+DEFAULT_PITCH_STEP_DEG = 10.0
 
 
 def format_mode_label(mode: DisplayMode, privacy_block_size: int = 10) -> str:

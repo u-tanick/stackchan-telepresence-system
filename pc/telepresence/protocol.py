@@ -98,11 +98,21 @@ class DeviceState:
     board_kind: BoardKind = BoardKind.UNKNOWN
     yaw_deg: float = 0.0
     pitch_deg: float = 0.0
-    yaw_min_deg: int = -40
-    yaw_max_deg: int = 40
+    yaw_min_deg: int = -75
+    yaw_max_deg: int = 75
     pitch_min_deg: int = -10
-    pitch_max_deg: int = 25
+    pitch_max_deg: int = 90
     battery_pct: int = -1
+
+
+def clamp_servo_angles(
+    yaw_deg: float, pitch_deg: float, state: Optional[DeviceState] = None
+) -> Tuple[float, float]:
+    """Clamp target yaw/pitch degrees to device limits (default: Yaw -75..75, Pitch -10..90)."""
+    st = state if state is not None else DeviceState()
+    y = max(float(st.yaw_min_deg), min(float(st.yaw_max_deg), float(yaw_deg)))
+    p = max(float(st.pitch_min_deg), min(float(st.pitch_max_deg), float(pitch_deg)))
+    return y, p
 
 
 def crc16_ccitt(data: bytes) -> int:

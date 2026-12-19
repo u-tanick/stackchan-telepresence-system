@@ -155,10 +155,10 @@ class StackchanDevice:
 
     def configure_servo(
         self,
-        yaw_min: int = -40,
-        yaw_max: int = 40,
+        yaw_min: int = -75,
+        yaw_max: int = 75,
         pitch_min: int = -10,
-        pitch_max: int = 25,
+        pitch_max: int = 90,
         yaw_zero: int = 0,
         pitch_zero: int = 0,
         auto_home_sec: int = 0,

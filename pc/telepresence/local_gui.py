@@ -26,7 +26,8 @@ KEY_DOWN = 2621440
 
 def run_local_gui(
     bridge: TelepresenceBridge,
-    step_deg: float = 10.0,
+    step_deg: float = 15.0,
+    pitch_step_deg: float = 10.0,
     region_file: str = "capture_region.json",
 ) -> None:
     """Interactive OpenCV window showing Stack-chan eye-view + keyboard controls."""
@@ -123,9 +124,9 @@ def run_local_gui(
             elif key == KEY_RIGHT or low in (ord("d"), ord("D")):
                 bridge.device.move_relative(+step_deg, 0.0)
             elif key == KEY_UP or low in (ord("w"), ord("W")):
-                bridge.device.move_relative(0.0, +step_deg * 0.7)
+                bridge.device.move_relative(0.0, +pitch_step_deg)
             elif key == KEY_DOWN or low in (ord("s"), ord("S")):
-                bridge.device.move_relative(0.0, -step_deg * 0.7)
+                bridge.device.move_relative(0.0, -pitch_step_deg)
             elif low in (ord("h"), ord("H")):
                 bridge.device.go_home()
             elif low in (ord("m"), ord("M")):
