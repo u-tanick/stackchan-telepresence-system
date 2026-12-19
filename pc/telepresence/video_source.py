@@ -72,15 +72,52 @@ def resize_letterbox(bgr: np.ndarray, width: int = TARGET_W, height: int = TARGE
     return canvas
 
 
+def pixelate_block_average(bgr: np.ndarray, block_size: int = 10) -> np.ndarray:
+    """Divide image into (block_size x block_size) tiles and fill each tile with its exact mean color."""
+    bs = int(block_size)
+    if bs <= 1:
+        return bgr.copy()
+
+    h, w = bgr.shape[:2]
+    c = bgr.shape[2] if bgr.ndim == 3 else 1
+    if h == 0 or w == 0:
+        return bgr.copy()
+
+    if h % bs == 0 and w % bs == 0:
+        bh, bw = h // bs, w // bs
+        if bgr.ndim == 3:
+            blocks = bgr.reshape(bh, bs, bw, bs, c)
+            means = np.rint(blocks.mean(axis=(1, 3))).astype(np.uint8)
+            return np.repeat(np.repeat(means, bs, axis=0), bs, axis=1)
+        blocks = bgr.reshape(bh, bs, bw, bs)
+        means = np.rint(blocks.mean(axis=(1, 3))).astype(np.uint8)
+        return np.repeat(np.repeat(means, bs, axis=0), bs, axis=1)
+
+    out = np.empty_like(bgr)
+    for y in range(0, h, bs):
+        y1 = min(h, y + bs)
+        for x in range(0, w, bs):
+            x1 = min(w, x + bs)
+            tile = bgr[y:y1, x:x1]
+            if bgr.ndim == 3:
+                out[y:y1, x:x1] = np.rint(tile.mean(axis=(0, 1))).astype(np.uint8)
+            else:
+                out[y:y1, x:x1] = np.rint(tile.mean()).astype(np.uint8)
+    return out
+
+
 def encode_bgr_to_jpeg(
     bgr: np.ndarray,
     quality: int = 62,
     max_bytes: int = 32000,
     width: int = TARGET_W,
     height: int = TARGET_H,
+    privacy_block_size: int = 0,
 ) -> Optional[bytes]:
-    """Fit frame to 320x240 and encode to baseline JPEG within max_bytes."""
+    """Fit frame to 320x240, optionally apply privacy block-averaging, and encode to baseline JPEG."""
     fitted = resize_letterbox(bgr, width, height)
+    if privacy_block_size and privacy_block_size > 1:
+        fitted = pixelate_block_average(fitted, block_size=privacy_block_size)
     q = max(20, min(90, int(quality)))
     for _ in range(4):
         ok, buf = cv2.imencode(".jpg", fitted, [int(cv2.IMWRITE_JPEG_QUALITY), q])
@@ -101,11 +138,13 @@ class VideoSource:
     def grab_bgr(self) -> Optional[np.ndarray]:
         raise NotImplementedError
 
-    def grab_jpeg(self, quality: int = 62) -> Optional[bytes]:
+    def grab_jpeg(self, quality: int = 62, privacy_block_size: int = 0) -> Optional[bytes]:
         frame = self.grab_bgr()
         if frame is None:
             return None
-        return encode_bgr_to_jpeg(frame, quality=quality)
+        return encode_bgr_to_jpeg(
+            frame, quality=quality, privacy_block_size=privacy_block_size
+        )
 
     def close(self) -> None:
         pass

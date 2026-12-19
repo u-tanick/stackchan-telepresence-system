@@ -16,6 +16,7 @@ from telepresence.protocol import (
     decode_mode_changed,
     decode_state,
     encode_frame,
+    next_display_mode,
     payload_beep,
     payload_camera_ctrl,
     payload_hello,
@@ -115,5 +116,29 @@ def test_command_payload_encoders():
     assert len(payload_servo_config(-40, 40, -10, 25, 460, 620, 60)) == 14
     assert payload_lip_sync(1.5, Expression.HAPPY) == b"\xff\x01"
     assert payload_lip_sync(-0.5, Expression.NEUTRAL) == b"\x00\x00"
-    assert payload_camera_ctrl(True, 8, 22) == b"\x01\x08\x16"
+    assert payload_camera_ctrl(True, 8, 70) == b"\x01\x08\x46"
     assert payload_beep(880, 120) == struct.pack("<HH", 880, 120)
+
+
+def test_video_privacy_mode_protocol_roundtrip_and_cycle():
+    assert payload_set_mode(DisplayMode.FACE) == b"\x00"
+    assert payload_set_mode(DisplayMode.VIDEO) == b"\x01"
+    assert payload_set_mode(DisplayMode.VIDEO_PRIVACY) == b"\x02"
+
+    # Cycling order: FACE -> VIDEO -> VIDEO_PRIVACY -> FACE
+    assert next_display_mode(DisplayMode.FACE) == DisplayMode.VIDEO
+    assert next_display_mode(DisplayMode.VIDEO) == DisplayMode.VIDEO_PRIVACY
+    assert next_display_mode(DisplayMode.VIDEO_PRIVACY) == DisplayMode.FACE
+
+    # STATE decode with DisplayMode.VIDEO_PRIVACY (2)
+    state_payload = struct.pack(
+        "<BBBBBhhhhhhb",
+        2, 1, 1, 1, 1, 0, 0, -40, 40, -10, 25, 90
+    )
+    st = decode_state(state_payload)
+    assert st is not None
+    assert st.display_mode == DisplayMode.VIDEO_PRIVACY
+
+    # MODE_CHANGED decode for touch menu selection of VIDEO_PRIVACY
+    mc = decode_mode_changed(struct.pack("<BB", 2, 0))
+    assert mc == (DisplayMode.VIDEO_PRIVACY, 0)

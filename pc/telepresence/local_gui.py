@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from .controller import TelepresenceBridge
-from .protocol import DisplayMode, Expression
+from .protocol import DisplayMode, Expression, next_display_mode
 from .select_region import select_screen_region_interactive
 from .video_source import CaptureRegion, ScreenRegionSource, TestCardSource, WebcamSource
 
@@ -82,9 +82,14 @@ def run_local_gui(
             conn_str = f"USB:{bridge.device.port}" if bridge.device.connected else "USB:DISCONNECTED"
             vcam_str = "VCAM:ON" if (bridge.virtual_cam and bridge.virtual_cam.active) else "VCAM:OFF"
             audio_mode = "SYNTH" if (bridge.audio_meter and bridge.audio_meter.synthetic) else "WASAPI"
+            mode_str = (
+                f"{st.display_mode.name}({bridge.privacy_block_size}px)"
+                if st.display_mode == DisplayMode.VIDEO_PRIVACY
+                else st.display_mode.name
+            )
 
             line1 = (
-                f"{conn_str} | Board:{st.board_kind.name} | Mode:{st.display_mode.name} | "
+                f"{conn_str} | Board:{st.board_kind.name} | Mode:{mode_str} | "
                 f"Cam:{bridge.cam_fps:4.1f}fps | {vcam_str}"
             )
             line2 = (
@@ -122,10 +127,7 @@ def run_local_gui(
             elif low in (ord("h"), ord("H")):
                 bridge.device.go_home()
             elif low in (ord("m"), ord("M")):
-                next_mode = (
-                    DisplayMode.VIDEO if st.display_mode == DisplayMode.FACE else DisplayMode.FACE
-                )
-                bridge.device.set_mode(next_mode)
+                bridge.device.set_mode(next_display_mode(st.display_mode))
             elif low in (ord("v"), ord("V")):
                 cur_src_idx = (cur_src_idx + 1) % len(source_modes)
                 switch_video_source(source_modes[cur_src_idx])

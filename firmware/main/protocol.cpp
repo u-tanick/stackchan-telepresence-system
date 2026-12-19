@@ -292,7 +292,12 @@ void Protocol::dispatch_frame(std::uint8_t type, std::uint16_t /*seq*/,
     }
     case MsgType::SetMode: {
         if (len < 1) break;
-        const DisplayMode mode = (payload[0] == 1) ? DisplayMode::Video : DisplayMode::Face;
+        DisplayMode mode = DisplayMode::Face;
+        if (payload[0] == 1) {
+            mode = DisplayMode::Video;
+        } else if (payload[0] == 2) {
+            mode = DisplayMode::VideoPrivacy;
+        }
         state_->request_mode(mode, /*source=*/1);
         break;
     }

@@ -99,6 +99,7 @@ def cmd_verify_stage1(args: argparse.Namespace) -> int:
         virtual_cam=vcam,
         camera_fps=args.camera_fps,
         camera_quality=args.camera_quality,
+        privacy_block_size=args.privacy_block_size,
     )
     bridge.on_mode_changed = lambda m, s: mode_events.append((m, s))
 
@@ -110,10 +111,10 @@ def cmd_verify_stage1(args: argparse.Namespace) -> int:
             return 2
 
         rtt = dev.ping(timeout=1.5)
-        print(f"[1/6] Handshake & Ping: board={st.board_kind.name}, rtt={rtt:.1f}ms, cam_ok={st.camera_ok}, servo_ok={st.servo_ok}")
+        print(f"[1/7] Handshake & Ping: board={st.board_kind.name}, rtt={rtt:.1f}ms, cam_ok={st.camera_ok}, servo_ok={st.servo_ok}")
 
         # 2. Safe small-angle servo sweep
-        print("[2/6] Servo test (safe small offsets: +10/-10 yaw, +8/-5 pitch, home)...")
+        print("[2/7] Servo test (safe small offsets: +10/-10 yaw, +8/-5 pitch, home)...")
         for yaw, pitch in [(10.0, 0.0), (-10.0, 0.0), (0.0, 8.0), (0.0, -5.0), (0.0, 0.0)]:
             dev.move_absolute(yaw, pitch, speed=200)
             time.sleep(0.55)
@@ -121,7 +122,7 @@ def cmd_verify_stage1(args: argparse.Namespace) -> int:
         print(f"      Final servo state: yaw={st_after.yaw_deg:+.1f}, pitch={st_after.pitch_deg:+.1f}")
 
         # 3. Camera capture check
-        print("[3/6] Camera streaming check (3.0s)...")
+        print("[3/7] Camera streaming check (3.0s)...")
         t0 = time.monotonic()
         start_frames = bridge.cam_frame_count
         while time.monotonic() - t0 < 3.0:
@@ -137,7 +138,7 @@ def cmd_verify_stage1(args: argparse.Namespace) -> int:
             print(f"      Saved camera snapshot to {snap_path}")
 
         # 4. Face mode lip-sync check
-        print("[4/6] Face mode + synthetic lip-sync check (2.0s)...")
+        print("[4/7] Face mode + synthetic lip-sync check (2.0s)...")
         dev.set_mode(DisplayMode.FACE)
         bridge.set_expression(Expression.HAPPY)
         time.sleep(1.0)
@@ -145,20 +146,35 @@ def cmd_verify_stage1(args: argparse.Namespace) -> int:
         time.sleep(1.0)
         print(f"      Mode now: {dev.state.display_mode.name}, last_mouth={bridge.last_mouth_level:.2f}")
 
-        # 5. Video mode JPEG streaming check
-        print("[5/6] Video mode + TestCard JPEG streaming check (2.5s)...")
+        # 5. Video mode (normal) JPEG streaming check
+        print("[5/7] Video mode (normal) + TestCard JPEG streaming check (2.0s)...")
         tx_before = bridge.video_tx_count
         dev.set_mode(DisplayMode.VIDEO)
-        time.sleep(2.5)
+        time.sleep(2.0)
         tx_sent = bridge.video_tx_count - tx_before
-        print(f"      Mode now: {dev.state.display_mode.name}, sent {tx_sent} video frames")
+        print(f"      Mode now: {dev.state.display_mode.name}, sent {tx_sent} normal video frames")
+
+        # 6. Video mode (privacy mosaic) JPEG streaming check
+        print(f"[6/7] VideoPrivacy mode ({args.privacy_block_size}px block-average) check (2.0s)...")
+        priv_before = bridge.privacy_video_tx_count
+        dev.set_mode(DisplayMode.VIDEO_PRIVACY)
+        time.sleep(2.0)
+        priv_sent = bridge.privacy_video_tx_count - priv_before
+        print(f"      Mode now: {dev.state.display_mode.name}, sent {priv_sent} privacy mosaic frames")
+        if args.save_privacy_snapshot:
+            sample_jpg = vid_src.grab_jpeg(quality=62, privacy_block_size=args.privacy_block_size)
+            if sample_jpg:
+                p_path = Path(args.save_privacy_snapshot)
+                p_path.parent.mkdir(parents=True, exist_ok=True)
+                p_path.write_bytes(sample_jpg)
+                print(f"      Saved privacy mosaic sample JPEG ({len(sample_jpg)} B) to {p_path}")
 
         # Return cleanly to Face mode
         dev.set_mode(DisplayMode.FACE)
         time.sleep(0.4)
 
-        # 6. Summary
-        print(f"[6/6] Summary: crc_errors={dev.crc_errors}, mode_events={len(mode_events)}, fw_logs={len(fw_logs)}")
+        # 7. Summary
+        print(f"[7/7] Summary: crc_errors={dev.crc_errors}, mode_events={len(mode_events)}, fw_logs={len(fw_logs)}")
         if fw_logs:
             print("      FW logs captured:")
             for line in fw_logs[:10]:
@@ -182,6 +198,7 @@ def cmd_local(args: argparse.Namespace) -> int:
         virtual_cam=vcam,
         camera_fps=args.camera_fps,
         camera_quality=args.camera_quality,
+        privacy_block_size=args.privacy_block_size,
     )
     bridge.start(enable_camera=True)
     try:
@@ -208,6 +225,11 @@ def cmd_discord(args: argparse.Namespace) -> int:
     enable_vcam = args.virtual_cam and (os.getenv("ENABLE_VIRTUAL_CAM", "1") != "0")
     cam_fps = int(os.getenv("CAMERA_FPS", str(args.camera_fps)))
     cam_quality = int(os.getenv("CAMERA_QUALITY", str(args.camera_quality)))
+    privacy_block = (
+        args.privacy_block_size
+        if args.privacy_block_size is not None
+        else int(os.getenv("PRIVACY_BLOCK_SIZE", "10"))
+    )
 
     from .discord_bot import create_discord_bot
 
@@ -222,6 +244,7 @@ def cmd_discord(args: argparse.Namespace) -> int:
         virtual_cam=vcam,
         camera_fps=cam_fps,
         camera_quality=cam_quality,
+        privacy_block_size=privacy_block,
     )
     bridge.start(enable_camera=True)
     bot = create_discord_bot(
@@ -256,8 +279,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("--port", default=None)
     p_ver.add_argument("--camera-fps", type=int, default=8)
     p_ver.add_argument("--camera-quality", type=int, default=70)
+    p_ver.add_argument("--privacy-block-size", type=int, default=10)
     p_ver.add_argument("--virtual-cam", action="store_true", default=False)
     p_ver.add_argument("--save-snapshot", default=None, help="Optional path to save captured JPEG")
+    p_ver.add_argument(
+        "--save-privacy-snapshot",
+        default=None,
+        help="Optional path to save privacy-mosaic sample JPEG",
+    )
     p_ver.set_defaults(func=cmd_verify_stage1)
 
     p_loc = sub.add_parser("local", help="Run Stage 1 interactive local verification GUI")
@@ -267,6 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_loc.add_argument("--step-deg", type=float, default=10.0)
     p_loc.add_argument("--camera-fps", type=int, default=8)
     p_loc.add_argument("--camera-quality", type=int, default=70)
+    p_loc.add_argument("--privacy-block-size", type=int, default=10)
     p_loc.add_argument("--synthetic-audio", action="store_true", default=False)
     p_loc.add_argument("--virtual-cam", action="store_true", default=True)
     p_loc.add_argument("--no-virtual-cam", dest="virtual_cam", action="store_false")
@@ -282,6 +312,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bot.add_argument("--region-file", default=None)
     p_bot.add_argument("--camera-fps", type=int, default=8)
     p_bot.add_argument("--camera-quality", type=int, default=70)
+    p_bot.add_argument("--privacy-block-size", type=int, default=None)
     p_bot.add_argument("--no-virtual-cam", dest="virtual_cam", action="store_false", default=True)
     p_bot.set_defaults(func=cmd_discord)
 

@@ -33,6 +33,7 @@ class TelepresenceBridge:
         video_fps: int = 8,
         video_quality: int = 62,
         lip_sync_hz: int = 20,
+        privacy_block_size: int = 10,
     ) -> None:
         self.device = device
         self.audio_meter = audio_meter
@@ -43,6 +44,7 @@ class TelepresenceBridge:
         self.video_fps = video_fps
         self.video_quality = video_quality
         self.lip_sync_hz = lip_sync_hz
+        self.privacy_block_size = max(2, int(privacy_block_size))
 
         self._running = False
         self._thread: Optional[threading.Thread] = None
@@ -56,6 +58,7 @@ class TelepresenceBridge:
         self._expression = Expression.NEUTRAL
         self._last_mouth_level = 0.0
         self._video_tx_count = 0
+        self._privacy_video_tx_count = 0
 
         self.on_mode_changed: Optional[Callable[[DisplayMode, int], None]] = None
 
@@ -81,6 +84,10 @@ class TelepresenceBridge:
     @property
     def video_tx_count(self) -> int:
         return self._video_tx_count
+
+    @property
+    def privacy_video_tx_count(self) -> int:
+        return self._privacy_video_tx_count
 
     def set_video_source(self, source: VideoSource) -> None:
         old = self.video_source
@@ -161,13 +168,13 @@ class TelepresenceBridge:
             self.virtual_cam.send_bgr(bgr)
 
     def _on_mode_changed(self, mode: DisplayMode, source: int) -> None:
-        src_name = "CoreS3 touch long-press" if source == 0 else "PC command"
+        src_name = "CoreS3 touch menu" if source == 0 else "PC command"
         logger.info("Display mode changed -> %s (source: %s)", mode.name, src_name)
         if self.on_mode_changed is not None:
             self.on_mode_changed(mode, source)
 
     def _upstream_loop(self) -> None:
-        """Mode-aware upstream pump: LIP_SYNC in Face mode, VIDEO_FRAME in Video mode."""
+        """Mode-aware upstream pump: LIP_SYNC in Face mode, VIDEO_FRAME in Video / Privacy modes."""
         last_lip = 0.0
         last_vid = 0.0
         lip_period = 1.0 / max(1, self.lip_sync_hz)
@@ -193,8 +200,17 @@ class TelepresenceBridge:
                     last_vid = now
                     src = self.video_source
                     if src is not None:
-                        jpg = src.grab_jpeg(quality=self.video_quality)
+                        block_sz = (
+                            self.privacy_block_size
+                            if mode == DisplayMode.VIDEO_PRIVACY
+                            else 0
+                        )
+                        jpg = src.grab_jpeg(
+                            quality=self.video_quality, privacy_block_size=block_sz
+                        )
                         if jpg:
                             if self.device.send_video_frame(jpg):
                                 self._video_tx_count += 1
+                                if mode == DisplayMode.VIDEO_PRIVACY:
+                                    self._privacy_video_tx_count += 1
                 time.sleep(0.015)

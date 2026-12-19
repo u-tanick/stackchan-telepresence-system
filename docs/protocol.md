@@ -29,9 +29,9 @@
 | `0x02` | `HELLO` | `proto_ver:u8, reserved:u8` | 接続・再接続ハンドシェイク。CoreS3 は現在状態を `STATE` で返送する。 |
 | `0x10` | `SERVO_MOVE` | `mode:u8, yaw_x10:i16, pitch_x10:i16, speed:u16` | 首振り制御。`mode`: `0`=相対移動, `1`=絶対角度, `2`=正面(Home)。角度は `0.1°` 単位。`speed=0` で既定速度。 |
 | `0x11` | `SERVO_CONFIG` | `yaw_min:i16, yaw_max:i16, pitch_min:i16, pitch_max:i16, yaw_zero:u16, pitch_zero:u16, auto_home_sec:u16` | 可動域リミット・ゼロ点・自動正面復帰秒数（`0` で無効）を設定。 |
-| `0x20` | `SET_MODE` | `display_mode:u8` | 表示モード切替。`0`=ｽﾀｯｸﾁｬﾝ顔モード, `1`=Web参加者表示モード。 |
+| `0x20` | `SET_MODE` | `display_mode:u8` | 表示モード切替。`0`=ｽﾀｯｸﾁｬﾝ顔モード, `1`=仮想カメラ映像モード（そのまま描画）, `2`=仮想カメラ映像モード（プライバシー保護 / モザイク）。 |
 | `0x21` | `LIP_SYNC` | `mouth_u8:u8, expression:u8` | 顔モード時の口開き度（`0..255`）および表情（`0`=Neutral, `1`=Happy, `2`=Sleepy, `3`=Surprised）。 |
-| `0x22` | `VIDEO_FRAME` | `jpeg_bytes...` | 参加者映像（320×240 以下の Baseline JPEG）。 |
+| `0x22` | `VIDEO_FRAME` | `jpeg_bytes...` | 参加者映像（320×240 以下の Baseline JPEG。プライバシー保護モード時は PC 側でブロック平均モザイク適用済み）。 |
 | `0x30` | `CAMERA_CTRL` | `enable:u8, fps_max:u8, quality:u8` | CoreS3 内蔵カメラ配信の有効/無効・上限FPS・JPEG品質（`10..95`, 大きいほど高画質）を制御。 |
 | `0x31` | `BEEP` | `freq_hz:u16, duration_ms:u16` | 確認音を鳴動。 |
 
@@ -42,13 +42,14 @@
 | `0x81` | `PONG` | `ts_ms:u32` | `PING` への応答。 |
 | `0x82` | `STATE` | `display_mode:u8, camera_enabled:u8, camera_ok:u8, servo_ok:u8, board_kind:u8, yaw_x10:i16, pitch_x10:i16, yaw_min:i16, yaw_max:i16, pitch_min:i16, pitch_max:i16, battery_pct:i8` | CoreS3 の現在状態スナップショット（18バイト）。`board_kind`: `0`=Unknown, `1`=M5Base, `2`=TakaoBase。`battery_pct`: `0..100` または `-1`(未取得)。 |
 | `0x90` | `CAMERA_FRAME` | `width:u16, height:u16, jpeg_bytes...` | CoreS3 内蔵カメラ映像（JPEG）。 |
-| `0x91` | `MODE_CHANGED` | `display_mode:u8, source:u8` | 表示モード変更通知。`source`: `0`=画面長押し, `1`=PCコマンド。 |
+| `0x91` | `MODE_CHANGED` | `display_mode:u8, source:u8` | 表示モード変更通知。`display_mode`: `0`/`1`/`2`、`source`: `0`=画面タッチメニュー, `1`=PCコマンド。 |
 | `0x92` | `LOG` | `utf8_text...` | ファームウェアからのデバッグログ文字列。 |
 
 ## 3. 状態同期と帯域最適化
 
 1. PC 側アプリは接続直後に `HELLO` を送信し、CoreS3 から返る `STATE` で表示モードおよび現在角度を同期する（PC 再起動時の状態ズレを防止）。
-2. CoreS3 で画面長押し（1.2秒）によりモード切替が発生すると、`MODE_CHANGED` と `STATE` を即座に PC へ通知する。
+2. CoreS3 で画面タップ（2ボタン切替メニュー）によりモード切替が発生すると、`MODE_CHANGED` と `STATE` を即座に PC へ通知する。
 3. PC 側は現在の表示モードに応じて上りデータ送信を切り替える：
-   - **顔モード (`0`)**: `LIP_SYNC` のみ送信（20Hz、16B/回）。`VIDEO_FRAME` は送信停止。
-   - **参加者映像モード (`1`)**: `VIDEO_FRAME` を送信（最大 8fps、320×240 JPEG）。
+   - **ｽﾀｯｸﾁｬﾝ顔モード (`0`: `FACE`)**: `LIP_SYNC` のみ送信（20Hz、16B/回）。`VIDEO_FRAME` は送信停止。
+   - **仮想カメラ映像モード・そのまま描画 (`1`: `VIDEO`)**: 通常の 320×240 JPEG を `VIDEO_FRAME` で送信（最大 8fps）。
+   - **仮想カメラ映像モード・プライバシー保護 (`2`: `VIDEO_PRIVACY`)**: PC 側で 320×240 画像を `10×10` ピクセル等のブロック平均モザイク化（既定 `32×24` ブロック）してから JPEG 圧縮し `VIDEO_FRAME` で送信（モザイク前の生画像は CoreS3 へ送信しない）。

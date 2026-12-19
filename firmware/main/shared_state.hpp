@@ -10,7 +10,13 @@ namespace telepresence {
 enum class DisplayMode : std::uint8_t {
     Face = 0,
     Video = 1,
+    VideoPrivacy = 2,
 };
+
+inline bool is_video_mode(DisplayMode mode) noexcept
+{
+    return mode == DisplayMode::Video || mode == DisplayMode::VideoPrivacy;
+}
 
 enum class BoardKind : std::uint8_t {
     Unknown = 0,

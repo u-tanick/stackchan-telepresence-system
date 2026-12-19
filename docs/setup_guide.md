@@ -112,6 +112,7 @@ MVP では **Discord Bot ボタン UI（`/stackchan`）** でｽﾀｯｸﾁｬ�
 1. [ ] サーバー管理者に、自分のアカウントへ **`サーバー管理（Manage Server）`** 権限のみのロールを一時付与してもらう。
 2. [ ] Developer Portal の **Bot** タブで **Public Bot は OFF のまま**、左メニュー **OAuth2 → URL Generator** を開いて以下をチェックする：
    - **Scopes**: `bot`、`applications.commands`
+   - **連携タイプ（Integration Type）**: **`ギルドのインストール（Guild Install）`** を選択
    - **Bot Permissions**: `Send Messages（メッセージを送る）`、`Read Message History（メッセージ履歴を読む）`、`Embed Links（リンクを埋め込み）`
 3. [ ] 生成された **Generated URL** を自分で開き、対象サーバーを選択して認証する。
 4. [ ] サーバーのメンバー一覧に Bot が入ったことを確認したら、管理者に一時ロール（`サーバー管理`）を外してもらう（※外した後も Bot はそのまま正常動作します）。
@@ -120,7 +121,7 @@ MVP では **Discord Bot ボタン UI（`/stackchan`）** でｽﾀｯｸﾁｬ�
 #### パターン B：招待 URL だけを管理者へ渡して認証してもらう（Public Bot ON → OFF）
 ロール付与が難しい場合は、招待時だけ一時的に `Public Bot` を ON にします（OFF のままだと管理者が URL を開いた際にエラーになります）：
 1. [ ] Developer Portal の **Bot** タブで **Public Bot（公開Bot）** を **一時的に ON** にして **Save Changes** を押す。
-2. [ ] 左メニュー **OAuth2 → URL Generator** で、パターン A と同じ Scopes（`bot`、`applications.commands`）と Bot Permissions（`Send Messages`、`Read Message History`、`Embed Links`）をチェックする。
+2. [ ] 左メニュー **OAuth2 → URL Generator** で、パターン A と同じ Scopes（`bot`、`applications.commands`）、**連携タイプ: `ギルドのインストール（Guild Install）`**、Bot Permissions（`Send Messages`、`Read Message History`、`Embed Links`）をチェックする。
 3. [ ] 画面下部の **Generated URL** をコピーし、サーバー管理者へ **「Bot 名」と「Generated URL」のみ** を共有する（※トークンは絶対に送らないこと）。
 4. [ ] サーバー管理者に URL を開いてもらい、対象サーバーを選択して認証してもらう。
 5. [ ] 対象サーバーのメンバー一覧に Bot が追加されたことを確認したら、すぐに Developer Portal の **Bot** タブへ戻り、**Public Bot（公開Bot）を OFF に戻して Save Changes** を押す。
@@ -180,6 +181,7 @@ CAPTURE_REGION_FILE=capture_region.json
 ENABLE_VIRTUAL_CAM=1
 CAMERA_FPS=8
 CAMERA_QUALITY=70
+PRIVACY_BLOCK_SIZE=10
 ```
 
 > **確認:** `git status` を実行しても `pc\.env` が表示されない（`.gitignore` で無視されている）ことを確認してください。

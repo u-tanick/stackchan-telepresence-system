@@ -19,9 +19,9 @@ cd stackchan-telepresence-system\pc
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-- `test_protocol.py`: `STP v1` フレーミング、CRC16-CCITT、ブートログ混入からの自動再同期、破損パケット破棄
-- `test_controller.py`: リップシンクエンベロープ、320×240 レターボックス JPEG エンコード、顔モード／映像モード間の帯域切替
-- `test_discord_bot.py`: Discord 操作パネル Embed の生成
+- `test_protocol.py`: `STP v1` フレーミング、CRC16-CCITT、ブートログ混入からの自動再同期、破損パケット破棄、3 モード（`FACE` / `VIDEO` / `VIDEO_PRIVACY`）切替
+- `test_controller.py`: リップシンクエンベロープ、320×240 レターボックス JPEG エンコード、10×10 ブロック平均モザイク精度、3 モード間の帯域切替
+- `test_discord_bot.py`: Discord 操作パネル Embed の 3 モード表示・循環切替
 
 ---
 
@@ -39,17 +39,17 @@ cd stackchan-telepresence-system\pc
 - `CRC Errors`: `0`
 
 ### 3.2 一括動作検証スクリプト
-安全な小角度（Yaw ±10°、Pitch +8°/-5° → 正面復帰）での首振り、GC0308 カメラ JPEG 受信、顔モードでのリップシンク送信、Web参加者表示モードへのテストカード JPEG 送信を自動で連続実行します：
+安全な小角度（Yaw ±10°、Pitch +8°/-5° → 正面復帰）での首振り、GC0308 カメラ JPEG 受信、顔モードでのリップシンク送信、通常映像モードおよびプライバシー保護（10×10 モザイク）映像モードへのテストカード JPEG 送信を自動で連続実行します：
 
 ```powershell
-.\.venv\Scripts\python.exe -m telepresence verify-stage1 --save-snapshot captures\stage1_cam.jpg
+.\.venv\Scripts\python.exe -m telepresence verify-stage1 --save-snapshot captures\stage1_cam.jpg --save-privacy-snapshot captures\stage1_privacy.jpg
 ```
 
 ---
 
 ## 4. 対話型ローカル検証（目視・タッチ操作チェック）
 
-ローカル検証コンソールを起動し、キーボード操作および CoreS3 本体のタッチ長押しを確認します：
+ローカル検証コンソールを起動し、キーボード操作および CoreS3 本体の画面タップ切替メニューを確認します：
 
 ```powershell
 .\.venv\Scripts\python.exe -m telepresence local --synthetic-audio --no-virtual-cam
@@ -60,7 +60,7 @@ cd stackchan-telepresence-system\pc
 | --- | --- |
 | `↑` `↓` `←` `→` または `W` `A` `S` `D` | 首振り（相対移動） |
 | `H` | 正面（ホームポジション `0°, 0°`）へ復帰 |
-| `M` | 表示モード切替（`FACE` ⇔ `VIDEO`） |
+| `M` | 表示モード切替（`FACE` → `VIDEO` → `VIDEO_PRIVACY` を循環） |
 | `V` | 映像ソース切替（`testcard` → `screen` → `webcam`） |
 | `R` | 画面キャプチャ領域（ROI）をドラッグ選択して保存 |
 | `T` | 擬似音声リップシンクテスト ON/OFF（OFF 時は PC 再生音量 WASAPI 連動） |
@@ -77,23 +77,23 @@ cd stackchan-telepresence-system\pc
 | 3 | 内蔵カメラ視点映像 | PC 側ウィンドウのライブ映像を確認 | 首を振るとカメラ映像の視界が連動して動き、ブロックノイズや帯状崩れがないこと |
 | 4 | 顔モード＋リップシンク（擬似） | `T` で `Audio:SYNTH` にして確認 | 擬似音声リズムに合わせて口が開閉すること |
 | 5 | 顔モード＋リップシンク（PC実音） | `T` で `Audio:WASAPI` にし、PC で動画や音声を再生 | PC スピーカー出力音量に連動して口が開閉し、再生停止で口が閉じること |
-| 6 | Web参加者表示モード | `M` で `VIDEO` モードへ切替、`V` で `testcard`/`webcam`/`screen` を確認 | CoreS3 画面に 320×240 の映像が滑らかに表示されること |
-| 7 | 画面長押し切替（1.2秒）＆双方向同期 | CoreS3 のタッチパネルを 1.2 秒長押し | ① 下部にプログレスバー表示 → ② 確認音＋モード通知トースト → ③ PC 側 HUD の `Mode` も自動更新され、送信データが顔/映像で切り替わること |
-| 8 | PC 再起動時の状態同期 | CoreS3 を `VIDEO` モードにしたまま PC 側アプリを再起動 | 再起動直後の `HELLO` により PC 側が `VIDEO` モードとして自動同期すること |
+| 6 | 仮想カメラ映像モード（通常／プライバシー保護） | `M` で `VIDEO` / `VIDEO_PRIVACY` へ切替、`V` で `testcard`/`webcam`/`screen` を確認 | `VIDEO` では通常映像、`VIDEO_PRIVACY` では 10×10 ブロック平均のモザイク映像が滑らかに表示されること |
+| 7 | 画面タップ 2 ボタン切替メニュー＆双方向同期 | CoreS3 のタッチパネルをタップしてメニュー表示 → 切替ボタンまたは枠外をタップ | ① 現在のモード以外の 2 ボタンが日本語ラベル＋アイコンで表示され、開いたタップで誤爆しないこと ② ボタンタップで即切替＋確認音＋トースト表示＋PC 側 HUD 自動同期 ③ 枠外タップで変更せず元の画面へ戻ること |
+| 8 | PC 再起動時の状態同期 | CoreS3 を `VIDEO` または `VIDEO_PRIVACY` モードにしたまま PC 側アプリを再起動 | 再起動直後の `HELLO` により PC 側が現在モードとして自動同期すること |
 
 ---
 
-## 5. 実機検証記録（2026-12-13 JST）
+## 5. 実機検証記録（2026-12-19 JST 更新）
 
 実機（M5Stack CoreS3 + M5 Base + SCS0009 × 2、接続ポート `COM3`）にて実施した結果：
 
-- **ファームウェアビルド・書き込み**: ESP-IDF v5.5.4（`m5unified 0.2.29` / `m5gfx 0.3.1` / `esp32-camera 2.2.0`）、ビルド警告 0・エラー 0、バイナリサイズ 608,848 B（パーティション空き 60%）。
-- **ディスプレイ向き修正**: 初回実機確認で `M5.Display.setRotation(1)` が時計回り 90° 傾く事象を確認（M5GFX 0.3.1 の `Panel_M5StackCoreS3_T` は `rotation=0` が横向き 320×240 正立）。`setRotation(0)` へ修正・再書き込み完了。
+- **ファームウェアビルド・書き込み**: ESP-IDF v5.5.4（`m5unified 0.2.29` / `m5gfx 0.3.1` / `esp32-camera 2.2.0`）、日本語フォント（`lgfxJapanGothicP_16` / `lgfxJapanGothicP_12`）組み込み、ビルド警告 0・エラー 0、バイナリサイズ 884,144 B（パーティション空き 42%）。
+- **ディスプレイ向き**: M5GFX 0.3.1 の CoreS3 横向き正立（`M5.Display.setRotation(0)`、320×240）で描画・タッチ座標一致。
 - **自動ハードウェア検証 (`verify-stage1`)**:
-  - ボード自動判別: `M5_BASE`（PY32 @ `0x6F` 検出・サーボ電源 ON）、バッテリー 82%
-  - USB バイナリ通信 (`STP v1`): Ping RTT ~16ms、`CRC Errors = 0`
+  - ボード自動判別: `M5_BASE`（PY32 @ `0x6F` 検出・サーボ電源 ON）
+  - USB バイナリ通信 (`STP v1`): Ping 応答 `OK`、`CRC Errors = 0`
   - サーボ動作: SCS0009 Yaw(ID=1) / Pitch(ID=2) 応答 `OK`、小角度テスト（Yaw ±10°、Pitch +8°/-5° → Home）正常
-  - 内蔵カメラ (GC0308): QVGA (320×240) RGB565 → JPEG 配信 `OK`（~6.5〜7 fps）
+  - 内蔵カメラ (GC0308): QVGA (320×240) RGB565 → JPEG 配信 `OK`（~6.7 fps）
   - PC 音声取得: Windows WASAPI (`pycaw`) 初期化 `OK`
-  - 映像モード配信: TestCard 320×240 JPEG を ~8 fps で送信、`MODE_CHANGED` 双方向通知 `OK`
-- **ユニットテスト (`pytest`)**: 13/13 件パス。
+  - 3 モード配信: `FACE`（リップシンク）、`VIDEO`（通常 TestCard JPEG ~8 fps）、`VIDEO_PRIVACY`（10×10 ブロック平均モザイク JPEG ~8 fps、サンプル 5,489 B）、`MODE_CHANGED` 双方向通知（3 イベント）すべて `OK`
+- **ユニットテスト (`pytest`)**: 16/16 件パス。

@@ -12,7 +12,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from .controller import TelepresenceBridge
-from .protocol import DisplayMode, Expression
+from .protocol import DisplayMode, Expression, next_display_mode
 
 logger = logging.getLogger(__name__)
 
@@ -23,17 +23,22 @@ STEP_PRESETS = [
 ]
 
 
+def format_mode_label(mode: DisplayMode, privacy_block_size: int = 10) -> str:
+    if mode == DisplayMode.FACE:
+        return "😊 ｽﾀｯｸﾁｬﾝ顔モード（リップシンク）"
+    if mode == DisplayMode.VIDEO:
+        return "🎥 仮想カメラ映像モード（そのまま描画）"
+    return f"🧩 仮想カメラ映像モード（プライバシー保護 / {privacy_block_size}pxモザイク）"
+
+
 def build_status_embed(
     bridge: TelepresenceBridge, step_idx: int, last_actor: Optional[str] = None
 ) -> discord.Embed:
     st = bridge.state
     connected = bridge.device.connected
     color = discord.Color.green() if connected else discord.Color.red()
-    mode_label = (
-        "😊 ｽﾀｯｸﾁｬﾝ顔モード（リップシンク）"
-        if st.display_mode == DisplayMode.FACE
-        else "🎥 Web参加者表示モード"
-    )
+    block_size = getattr(bridge, "privacy_block_size", 10)
+    mode_label = format_mode_label(st.display_mode, block_size)
     step_label = STEP_PRESETS[step_idx][0]
 
     embed = discord.Embed(
@@ -175,7 +180,7 @@ class TelepresenceControlView(discord.ui.View):
         if not await self._guard(interaction):
             return
         cur = self.bridge.state.display_mode
-        nxt = DisplayMode.VIDEO if cur == DisplayMode.FACE else DisplayMode.FACE
+        nxt = next_display_mode(cur)
         self.bridge.device.set_mode(nxt)
         await asyncio.sleep(0.08)
         await interaction.response.edit_message(

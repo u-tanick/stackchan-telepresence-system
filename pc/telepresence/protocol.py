@@ -36,6 +36,16 @@ class MsgType(IntEnum):
 class DisplayMode(IntEnum):
     FACE = 0
     VIDEO = 1
+    VIDEO_PRIVACY = 2
+
+
+def next_display_mode(mode: DisplayMode) -> DisplayMode:
+    """Cycle through FACE -> VIDEO -> VIDEO_PRIVACY -> FACE."""
+    if mode == DisplayMode.FACE:
+        return DisplayMode.VIDEO
+    if mode == DisplayMode.VIDEO:
+        return DisplayMode.VIDEO_PRIVACY
+    return DisplayMode.FACE
 
 
 class BoardKind(IntEnum):

@@ -2,6 +2,7 @@
 
 #include <M5Unified.h>
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -20,97 +21,267 @@ constexpr int kScreenW = 320;
 constexpr int kScreenH = 240;
 constexpr TickType_t kFramePeriodTicks = pdMS_TO_TICKS(33); // ~30 fps
 
-// Touch long-press thresholds (requirements: 1.0 - 1.5s)
-constexpr std::uint32_t kLongPressVisualDelayMs = 150;
-constexpr std::uint32_t kLongPressTriggerMs = 1200;
 constexpr std::uint32_t kToastDurationMs = 1600;
 constexpr std::uint32_t kVideoStaleMs = 3500;
 constexpr std::uint32_t kLipSyncTimeoutMs = 400;
+
+struct Rect {
+    int x;
+    int y;
+    int w;
+    int h;
+
+    bool contains(int px, int py) const noexcept
+    {
+        return px >= x && px < (x + w) && py >= y && py < (y + h);
+    }
+};
+
+// Generous outer margins (top 56px, bottom 56px, left/right 24px, center gap 16px)
+// so tapping outside either button to dismiss the overlay is effortless.
+constexpr Rect kBtnLeft{24, 56, 128, 128};
+constexpr Rect kBtnRight{168, 56, 128, 128};
 
 std::uint32_t now_ms()
 {
     return static_cast<std::uint32_t>(esp_timer_get_time() / 1000ULL);
 }
 
-void draw_long_press_bar(M5Canvas& canvas, float progress, DisplayMode next_mode)
+std::array<DisplayMode, 2> other_modes(DisplayMode current) noexcept
 {
-    progress = std::clamp(progress, 0.0f, 1.0f);
-    constexpr int x = 24;
-    constexpr int y = 194;
-    constexpr int w = kScreenW - 48;
-    constexpr int h = 34;
-
-    const std::uint16_t panel_bg = canvas.color565(20, 24, 34);
-    const std::uint16_t border = canvas.color565(120, 190, 255);
-    const std::uint16_t bar_bg = canvas.color565(48, 56, 72);
-    const std::uint16_t bar_fill = (next_mode == DisplayMode::Video)
-                                       ? canvas.color565(70, 200, 255)
-                                       : canvas.color565(80, 230, 140);
-    const std::uint16_t white = canvas.color565(245, 245, 245);
-
-    canvas.fillRoundRect(x, y, w, h, 8, panel_bg);
-    canvas.drawRoundRect(x, y, w, h, 8, border);
-
-    const char* label =
-        (next_mode == DisplayMode::Video) ? "Hold -> VIDEO MODE" : "Hold -> FACE MODE";
-    canvas.setTextDatum(lgfx::textdatum_t::top_center);
-    canvas.setTextColor(white);
-    canvas.setTextSize(1);
-    canvas.drawString(label, kScreenW / 2, y + 4);
-
-    constexpr int bx = x + 10;
-    constexpr int by = y + 18;
-    constexpr int bw = w - 20;
-    constexpr int bh = 10;
-    canvas.fillRoundRect(bx, by, bw, bh, 4, bar_bg);
-    const int fill_w = static_cast<int>(bw * progress);
-    if (fill_w > 2) {
-        canvas.fillRoundRect(bx, by, fill_w, bh, 4, bar_fill);
+    switch (current) {
+    case DisplayMode::Face:
+        return {DisplayMode::Video, DisplayMode::VideoPrivacy};
+    case DisplayMode::Video:
+        return {DisplayMode::Face, DisplayMode::VideoPrivacy};
+    case DisplayMode::VideoPrivacy:
+        return {DisplayMode::Face, DisplayMode::Video};
     }
+    return {DisplayMode::Video, DisplayMode::VideoPrivacy};
+}
+
+int hit_test_menu_button(int x, int y) noexcept
+{
+    if (kBtnLeft.contains(x, y)) return 0;
+    if (kBtnRight.contains(x, y)) return 1;
+    return -1;
+}
+
+std::uint16_t mode_accent_color(M5Canvas& canvas, DisplayMode mode)
+{
+    switch (mode) {
+    case DisplayMode::Face:
+        return canvas.color565(80, 230, 140);
+    case DisplayMode::Video:
+        return canvas.color565(70, 200, 255);
+    case DisplayMode::VideoPrivacy:
+        return canvas.color565(190, 140, 255);
+    }
+    return canvas.color565(80, 230, 140);
+}
+
+const char* mode_title_ja(DisplayMode mode) noexcept
+{
+    switch (mode) {
+    case DisplayMode::Face:
+        return "顔モード";
+    case DisplayMode::Video:
+        return "映像モード";
+    case DisplayMode::VideoPrivacy:
+        return "プライバシー";
+    }
+    return "顔モード";
+}
+
+const char* mode_toast_ja(DisplayMode mode) noexcept
+{
+    switch (mode) {
+    case DisplayMode::Face:
+        return "顔モード";
+    case DisplayMode::Video:
+        return "映像モード";
+    case DisplayMode::VideoPrivacy:
+        return "プライバシーモード";
+    }
+    return "顔モード";
+}
+
+const char* mode_subtitle_ja(DisplayMode mode) noexcept
+{
+    switch (mode) {
+    case DisplayMode::Face:
+        return "リップシンク";
+    case DisplayMode::Video:
+        return "そのまま表示";
+    case DisplayMode::VideoPrivacy:
+        return "モザイク映像";
+    }
+    return "";
+}
+
+// Dim the 16-bit RGB565 sprite buffer in-place (~25% brightness) for a crisp modal backdrop.
+void dim_canvas_backdrop(M5Canvas& canvas)
+{
+    auto* buf = static_cast<std::uint16_t*>(canvas.getBuffer());
+    if (buf == nullptr) return;
+    const std::size_t count = static_cast<std::size_t>(kScreenW) * static_cast<std::size_t>(kScreenH);
+    for (std::size_t i = 0; i < count; ++i) {
+        // M5Canvas RGB565 buffer is byte-swapped (big-endian) for SPI LCD push.
+        const std::uint16_t v = static_cast<std::uint16_t>((buf[i] >> 8) | (buf[i] << 8));
+        const std::uint16_t d = static_cast<std::uint16_t>((v >> 2) & 0x39E7u);
+        buf[i] = static_cast<std::uint16_t>((d >> 8) | (d << 8));
+    }
+}
+
+void draw_mode_icon(M5Canvas& canvas, DisplayMode mode, int cx, int cy, std::uint16_t accent)
+{
+    const std::uint16_t white = canvas.color565(245, 248, 255);
+    const std::uint16_t dark = canvas.color565(16, 20, 30);
+
+    switch (mode) {
+    case DisplayMode::Face: {
+        // Mini Stack-chan face icon
+        canvas.fillRoundRect(cx - 26, cy - 20, 52, 40, 8, dark);
+        canvas.drawRoundRect(cx - 26, cy - 20, 52, 40, 8, accent);
+        canvas.fillCircle(cx - 11, cy - 5, 4, white);
+        canvas.fillCircle(cx + 11, cy - 5, 4, white);
+        canvas.fillRoundRect(cx - 10, cy + 7, 20, 5, 2, white);
+        break;
+    }
+    case DisplayMode::Video: {
+        // Camera / display screen icon
+        canvas.fillRoundRect(cx - 26, cy - 18, 38, 36, 6, dark);
+        canvas.drawRoundRect(cx - 26, cy - 18, 38, 36, 6, accent);
+        canvas.fillCircle(cx - 7, cy, 8, accent);
+        canvas.fillCircle(cx - 7, cy, 4, dark);
+        canvas.fillTriangle(cx + 14, cy, cx + 26, cy - 11, cx + 26, cy + 11, accent);
+        break;
+    }
+    case DisplayMode::VideoPrivacy: {
+        // 3x3 mosaic block grid icon representing pixelation privacy
+        constexpr int cell = 12;
+        constexpr int gap = 2;
+        constexpr int total = cell * 3 + gap * 2;
+        const int x0 = cx - total / 2;
+        const int y0 = cy - total / 2;
+        const std::uint16_t palette[9] = {
+            canvas.color565(120, 90, 180),  canvas.color565(190, 140, 255), canvas.color565(140, 110, 200),
+            canvas.color565(180, 130, 240), canvas.color565(240, 210, 255), canvas.color565(170, 120, 230),
+            canvas.color565(95, 75, 145),   canvas.color565(150, 115, 215), canvas.color565(115, 85, 175),
+        };
+        for (int r = 0; r < 3; ++r) {
+            for (int c = 0; c < 3; ++c) {
+                canvas.fillRoundRect(x0 + c * (cell + gap), y0 + r * (cell + gap), cell, cell, 2,
+                                     palette[r * 3 + c]);
+            }
+        }
+        canvas.drawRoundRect(x0 - 3, y0 - 3, total + 6, total + 6, 5, accent);
+        break;
+    }
+    }
+}
+
+void draw_mode_button(M5Canvas& canvas, const Rect& rect, DisplayMode mode, bool is_pressed)
+{
+    const std::uint16_t accent = mode_accent_color(canvas, mode);
+    const std::uint16_t bg =
+        is_pressed ? canvas.color565(46, 56, 78) : canvas.color565(24, 30, 44);
+    const std::uint16_t text = canvas.color565(248, 250, 255);
+    const std::uint16_t sub = canvas.color565(175, 190, 212);
+
+    canvas.fillRoundRect(rect.x, rect.y, rect.w, rect.h, 12, bg);
+    canvas.drawRoundRect(rect.x, rect.y, rect.w, rect.h, 12, accent);
+    if (is_pressed) {
+        canvas.drawRoundRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2, 11, text);
+    }
+
+    const int cx = rect.x + rect.w / 2;
+    draw_mode_icon(canvas, mode, cx, rect.y + 42, accent);
+
+    canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+    canvas.setFont(&fonts::lgfxJapanGothicP_16);
+    canvas.setTextSize(1);
+    canvas.setTextColor(text);
+    canvas.drawString(mode_title_ja(mode), cx, rect.y + 88);
+
+    canvas.setFont(&fonts::lgfxJapanGothicP_12);
+    canvas.setTextColor(sub);
+    canvas.drawString(mode_subtitle_ja(mode), cx, rect.y + 110);
+}
+
+void draw_mode_menu(M5Canvas& canvas, DisplayMode current_mode, int pressed_btn)
+{
+    dim_canvas_backdrop(canvas);
+
+    const std::uint16_t white = canvas.color565(245, 248, 255);
+    const std::uint16_t muted = canvas.color565(180, 194, 215);
+
+    // Top margin header (tapping here closes overlay)
+    canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+    canvas.setFont(&fonts::lgfxJapanGothicP_16);
+    canvas.setTextSize(1);
+    canvas.setTextColor(white);
+    canvas.drawString("モード切替", kScreenW / 2, 20);
+
+    canvas.setFont(&fonts::lgfxJapanGothicP_12);
+    canvas.setTextColor(muted);
+    canvas.drawString("枠外タップで閉じる", kScreenW / 2, 40);
+
+    // Two buttons for the 2 modes other than current_mode
+    const auto opts = other_modes(current_mode);
+    draw_mode_button(canvas, kBtnLeft, opts[0], pressed_btn == 0);
+    draw_mode_button(canvas, kBtnRight, opts[1], pressed_btn == 1);
+
+    // Bottom margin current-mode indicator (tapping here closes overlay)
+    char footer[48];
+    std::snprintf(footer, sizeof(footer), "現在: %s", mode_title_ja(current_mode));
+    canvas.setFont(&fonts::lgfxJapanGothicP_12);
+    canvas.setTextColor(mode_accent_color(canvas, current_mode));
+    canvas.drawString(footer, kScreenW / 2, 212);
 }
 
 void draw_mode_toast(M5Canvas& canvas, DisplayMode mode)
 {
-    constexpr int w = 224;
-    constexpr int h = 44;
+    constexpr int w = 228;
+    constexpr int h = 42;
     constexpr int x = (kScreenW - w) / 2;
-    constexpr int y = 16;
+    constexpr int y = 14;
 
-    const std::uint16_t bg = canvas.color565(18, 22, 30);
-    const std::uint16_t accent = (mode == DisplayMode::Video)
-                                     ? canvas.color565(70, 200, 255)
-                                     : canvas.color565(80, 230, 140);
+    const std::uint16_t bg = canvas.color565(18, 22, 32);
+    const std::uint16_t accent = mode_accent_color(canvas, mode);
 
     canvas.fillRoundRect(x, y, w, h, 10, bg);
     canvas.drawRoundRect(x, y, w, h, 10, accent);
 
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+    canvas.setFont(&fonts::lgfxJapanGothicP_16);
+    canvas.setTextSize(1);
     canvas.setTextColor(accent);
-    canvas.setTextSize(2);
-    const char* title = (mode == DisplayMode::Video) ? "VIDEO MODE" : "FACE MODE";
-    canvas.drawString(title, kScreenW / 2, y + h / 2);
+    canvas.drawString(mode_toast_ja(mode), kScreenW / 2, y + h / 2);
 }
 
-void draw_video_waiting(M5Canvas& canvas, bool usb_connected, float yaw_deg, float pitch_deg)
+void draw_video_waiting(M5Canvas& canvas, DisplayMode mode, bool usb_connected, float yaw_deg,
+                        float pitch_deg)
 {
     const std::uint16_t bg = canvas.color565(14, 18, 28);
     const std::uint16_t card = canvas.color565(26, 32, 48);
-    const std::uint16_t accent = canvas.color565(70, 190, 255);
+    const std::uint16_t accent = mode_accent_color(canvas, mode);
     const std::uint16_t text = canvas.color565(235, 240, 248);
-    const std::uint16_t muted = canvas.color565(150, 165, 185);
+    const std::uint16_t muted = canvas.color565(155, 170, 192);
 
     canvas.fillScreen(bg);
     canvas.fillRoundRect(18, 24, kScreenW - 36, kScreenH - 48, 12, card);
     canvas.drawRoundRect(18, 24, kScreenW - 36, kScreenH - 48, 12, accent);
 
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);
-    canvas.setTextColor(accent);
-    canvas.setTextSize(2);
-    canvas.drawString("VIDEO MODE", kScreenW / 2, 68);
-
-    canvas.setTextColor(text);
+    canvas.setFont(&fonts::lgfxJapanGothicP_16);
     canvas.setTextSize(1);
-    canvas.drawString(usb_connected ? "Waiting for remote video..." : "Connect USB to PC",
+    canvas.setTextColor(accent);
+    canvas.drawString(mode_toast_ja(mode), kScreenW / 2, 68);
+
+    canvas.setFont(&fonts::lgfxJapanGothicP_12);
+    canvas.setTextColor(text);
+    canvas.drawString(usb_connected ? "PCからの映像を待機中..." : "PCとUSB接続してください",
                       kScreenW / 2, 108);
 
     char angle_buf[48];
@@ -118,7 +289,7 @@ void draw_video_waiting(M5Canvas& canvas, bool usb_connected, float yaw_deg, flo
                   static_cast<double>(yaw_deg), static_cast<double>(pitch_deg));
     canvas.setTextColor(muted);
     canvas.drawString(angle_buf, kScreenW / 2, 144);
-    canvas.drawString("Long press 1.2s -> Face Mode", kScreenW / 2, 178);
+    canvas.drawString("画面タップでモード切替", kScreenW / 2, 178);
 }
 
 void display_task_entry(void* arg)
@@ -137,7 +308,7 @@ void display_task_entry(void* arg)
     }
 
     // Separate frame canvas for holding the latest decoded remote JPEG
-    // so overlays (long-press bar / toast) composite cleanly without tearing.
+    // so overlays (mode menu / toast) composite cleanly without tearing.
     M5Canvas video_canvas(&M5.Display);
     video_canvas.setPsram(true);
     video_canvas.setColorDepth(16);
@@ -150,11 +321,16 @@ void display_task_entry(void* arg)
     std::vector<std::uint8_t> jpg_buf;
     std::uint32_t last_video_seq = 0;
     bool has_decoded_video = false;
+    DisplayMode last_rendered_mode =
+        static_cast<DisplayMode>(st->display_mode.load(std::memory_order_relaxed));
 
-    // Touch long-press tracking
-    bool touch_active = false;
-    bool long_press_triggered = false;
-    std::uint32_t touch_start_ms = 0;
+    // Tap-to-open 2-button mode-selection overlay state machine (release-gated)
+    bool menu_open = false;
+    bool menu_wait_release = false;
+    bool prev_pressed = false;
+    int pressed_btn = -1;
+    int last_touch_x = -1;
+    int last_touch_y = -1;
 
     // Mode switch toast
     std::uint32_t toast_until_ms = 0;
@@ -194,44 +370,60 @@ void display_task_entry(void* arg)
             }
         }
 
-        // Touch long-press detection for Face <-> Video mode switch
+        // Touch state machine for tap-to-open 2-button mode menu
         const auto td = M5.Touch.getDetail();
         const bool pressed = td.isPressed();
-        float hold_progress = 0.0f;
-        bool show_hold_bar = false;
-
         if (pressed) {
-            if (!touch_active) {
-                touch_active = true;
-                long_press_triggered = false;
-                touch_start_ms = now;
-            } else if (!long_press_triggered) {
-                const std::uint32_t held_ms = now - touch_start_ms;
-                if (held_ms >= kLongPressTriggerMs) {
-                    long_press_triggered = true;
-                    const auto cur =
-                        static_cast<DisplayMode>(st->display_mode.load(std::memory_order_relaxed));
-                    const DisplayMode next =
-                        (cur == DisplayMode::Face) ? DisplayMode::Video : DisplayMode::Face;
-                    st->request_mode(next, /*source=*/0);
-                } else if (held_ms >= kLongPressVisualDelayMs) {
-                    show_hold_bar = true;
-                    hold_progress = static_cast<float>(held_ms - kLongPressVisualDelayMs) /
-                                    static_cast<float>(kLongPressTriggerMs - kLongPressVisualDelayMs);
-                }
-            }
-        } else {
-            touch_active = false;
-            long_press_triggered = false;
+            last_touch_x = td.x;
+            last_touch_y = td.y;
         }
 
-        // Trigger confirmation toast & chime on any mode change (touch or PC)
+        if (!menu_open) {
+            if (pressed && !prev_pressed) {
+                // Open menu on rising edge; wait for finger release before accepting a selection
+                menu_open = true;
+                menu_wait_release = true;
+                pressed_btn = -1;
+            }
+        } else if (menu_wait_release) {
+            if (!pressed) {
+                menu_wait_release = false;
+            }
+        } else {
+            if (pressed) {
+                pressed_btn = hit_test_menu_button(last_touch_x, last_touch_y);
+            } else if (prev_pressed) {
+                // Finger lifted: commit selection if released inside a button, else dismiss cleanly
+                const int hit = hit_test_menu_button(last_touch_x, last_touch_y);
+                if (hit == 0 || hit == 1) {
+                    const auto cur =
+                        static_cast<DisplayMode>(st->display_mode.load(std::memory_order_relaxed));
+                    const auto opts = other_modes(cur);
+                    st->request_mode(opts[hit], /*source=*/0);
+                }
+                menu_open = false;
+                pressed_btn = -1;
+            }
+        }
+        prev_pressed = pressed;
+
+        // Trigger confirmation toast & chime on any mode change (touch menu or PC)
         if (st->mode_toast_pending.exchange(false, std::memory_order_acq_rel)) {
             toast_mode = static_cast<DisplayMode>(st->display_mode.load(std::memory_order_relaxed));
             toast_until_ms = now + kToastDurationMs;
+            // Close menu if PC triggered a mode switch while overlay was open
+            if (st->mode_changed_source.load(std::memory_order_relaxed) != 0) {
+                menu_open = false;
+                menu_wait_release = false;
+                pressed_btn = -1;
+            }
             if (toast_mode == DisplayMode::Video) {
                 M5.Speaker.tone(660.0f, 80);
                 chime_step2_freq = 880;
+                chime_step2_ms = now + 95;
+            } else if (toast_mode == DisplayMode::VideoPrivacy) {
+                M5.Speaker.tone(740.0f, 80);
+                chime_step2_freq = 988;
                 chime_step2_ms = now + 95;
             } else {
                 M5.Speaker.tone(880.0f, 80);
@@ -241,6 +433,17 @@ void display_task_entry(void* arg)
         }
 
         const auto mode = static_cast<DisplayMode>(st->display_mode.load(std::memory_order_relaxed));
+
+        // Clear cached video buffer whenever switching modes so an unblurred frame
+        // from VIDEO mode never lingers on screen after entering VIDEO_PRIVACY.
+        if (mode != last_rendered_mode) {
+            last_rendered_mode = mode;
+            has_decoded_video = false;
+            if (has_video_canvas) {
+                video_canvas.fillScreen(TFT_BLACK);
+            }
+        }
+
         const std::uint32_t last_rx = st->last_pc_rx_ms.load(std::memory_order_relaxed);
         const bool usb_connected = (last_rx != 0) && ((now - last_rx) < 10000u);
 
@@ -258,7 +461,6 @@ void display_task_entry(void* arg)
             }
             const auto expr =
                 static_cast<Expression>(st->expression.load(std::memory_order_relaxed));
-            // Map head orientation softly to eye gaze
             const float gaze_x = std::clamp(yaw_deg / 40.0f, -1.0f, 1.0f);
             const float gaze_y = std::clamp(-pitch_deg / 25.0f, -1.0f, 1.0f);
 
@@ -279,18 +481,15 @@ void display_task_entry(void* arg)
             if (video_fresh && has_video_canvas) {
                 video_canvas.pushSprite(&canvas, 0, 0);
             } else {
-                draw_video_waiting(canvas, usb_connected, yaw_deg, pitch_deg);
+                draw_video_waiting(canvas, mode, usb_connected, yaw_deg, pitch_deg);
             }
         }
 
         // Overlays (composited on PSRAM sprite -> completely flicker-free)
-        if (now < toast_until_ms) {
+        if (menu_open) {
+            draw_mode_menu(canvas, mode, pressed_btn);
+        } else if (now < toast_until_ms) {
             draw_mode_toast(canvas, toast_mode);
-        }
-        if (show_hold_bar) {
-            const DisplayMode next =
-                (mode == DisplayMode::Face) ? DisplayMode::Video : DisplayMode::Face;
-            draw_long_press_bar(canvas, hold_progress, next);
         }
 
         canvas.pushSprite(0, 0);
