@@ -1,6 +1,7 @@
 #include "board_hal.hpp"
 
 #include <M5Unified.h>
+#include <array>
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -23,6 +24,10 @@ constexpr std::uint8_t kRegGpioPullUpLow = 0x09;
 constexpr std::uint8_t kRegGpioPullUpHigh = 0x0A;
 constexpr std::uint8_t kRegGpioPullDownLow = 0x0B;
 constexpr std::uint8_t kRegGpioPullDownHigh = 0x0C;
+constexpr std::uint8_t kRegLedCfg = 0x24;       // bit[5:0]=count (0..32), bit6=refresh
+constexpr std::uint8_t kRegLedRamStart = 0x30;  // 2 bytes/LED RGB565 little-endian [lo, hi]
+constexpr std::uint8_t kLedCfgRefreshBit = 1u << 6;
+constexpr std::uint8_t kLedCfgCountMask = 0x3F;
 constexpr std::uint8_t kPinServoPowerEnable = 0;
 
 } // namespace
@@ -117,6 +122,42 @@ std::int8_t BoardHal::read_battery_pct() const
     const int lvl = M5.Power.getBatteryLevel();
     if (lvl < 0 || lvl > 100) return -1;
     return static_cast<std::int8_t>(lvl);
+}
+
+bool BoardHal::led_init()
+{
+    if (!has_led_bar()) return true;
+    led_count_ = static_cast<std::uint8_t>(kLedCount & kLedCfgCountMask);
+    if (!m5::In_I2C.writeRegister8(kPy32Addr, kRegLedCfg, led_count_, kPy32I2cFreq)) {
+        ESP_LOGW(kTag, "PY32 LED cfg init failed");
+        return false;
+    }
+    return led_clear();
+}
+
+bool BoardHal::led_write_rgb565_le(const std::uint8_t* data, std::size_t count)
+{
+    if (!has_led_bar()) return true;
+    if (data == nullptr || count == 0) return true;
+    if (count > kLedCount) count = kLedCount;
+
+    // 2 I2C transactions total (RAM burst + single cached count|bit6 latch) to keep
+    // m5::In_I2C bus traffic minimal and avoid RMW contention.
+    const bool ram_ok =
+        m5::In_I2C.writeRegister(kPy32Addr, kRegLedRamStart, data, count * 2, kPy32I2cFreq);
+    if (!ram_ok) {
+        return false;
+    }
+    return m5::In_I2C.writeRegister8(
+        kPy32Addr, kRegLedCfg, static_cast<std::uint8_t>(led_count_ | kLedCfgRefreshBit),
+        kPy32I2cFreq);
+}
+
+bool BoardHal::led_clear()
+{
+    if (!has_led_bar()) return true;
+    std::array<std::uint8_t, kLedCount * 2> zeros{};
+    return led_write_rgb565_le(zeros.data(), kLedCount);
 }
 
 } // namespace telepresence

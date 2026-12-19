@@ -337,6 +337,16 @@ void Protocol::dispatch_frame(std::uint8_t type, std::uint8_t flags, std::uint16
         state_->beep_pending.store(true, std::memory_order_release);
         break;
     }
+    case MsgType::LedCtrl: {
+        if (len < 2) break;
+        const std::uint8_t mode =
+            (payload[0] <= static_cast<std::uint8_t>(LedMode::Rainbow))
+                ? payload[0]
+                : static_cast<std::uint8_t>(LedMode::Off);
+        state_->led_mode.store(mode, std::memory_order_relaxed);
+        state_->led_brightness.store(payload[1], std::memory_order_relaxed);
+        break;
+    }
     default:
         break;
     }

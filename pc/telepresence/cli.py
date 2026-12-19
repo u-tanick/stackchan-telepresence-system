@@ -141,18 +141,20 @@ def cmd_verify_stage1(args: argparse.Namespace) -> int:
             snap_path.write_bytes(bridge.get_latest_camera_jpeg())
             print(f"      Saved camera snapshot to {snap_path}")
 
-        # 4. Face mode lip-sync + all 6 expressions check
-        print("[4/7] Face mode + synthetic lip-sync + 6 expressions check...")
+        # 4. Face mode lip-sync + all 6 expressions + M5_BASE rainbow LED bar check
+        print("[4/7] Face mode + synthetic lip-sync + 6 expressions + LED rainbow check...")
         dev.set_mode(DisplayMode.FACE)
+        bridge.set_led_rainbow(True)
         for expr in ACTIVE_EXPRESSIONS:
             bridge.set_expression(expr)
             time.sleep(0.45)
+        bridge.set_led_rainbow(False)
         bridge.set_expression(Expression.NEUTRAL)
         time.sleep(0.3)
         print(
             f"      Mode now: {dev.state.display_mode.name}, "
             f"tested={','.join(e.name for e in ACTIVE_EXPRESSIONS)}, "
-            f"last_mouth={bridge.last_mouth_level:.2f}"
+            f"led_rainbow=ON->OFF, last_mouth={bridge.last_mouth_level:.2f}"
         )
 
         # 5. Video mode (normal) JPEG streaming check

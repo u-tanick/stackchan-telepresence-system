@@ -10,6 +10,7 @@ from telepresence.protocol import (
     DisplayMode,
     Expression,
     FrameParser,
+    LedMode,
     MAX_PAYLOAD_BYTES,
     MsgType,
     ServoMoveMode,
@@ -23,6 +24,7 @@ from telepresence.protocol import (
     payload_beep,
     payload_camera_ctrl,
     payload_hello,
+    payload_led_ctrl,
     payload_lip_sync,
     payload_ping,
     payload_servo_config,
@@ -62,6 +64,24 @@ def test_servo_default_limits_and_relative_clamping():
     for _ in range(15):
         yaw, pitch = clamp_servo_angles(yaw - 15.0, pitch - 10.0, st)
     assert (yaw, pitch) == (-75.0, -10.0)
+
+
+def test_led_ctrl_encode_and_parse_roundtrip():
+    assert payload_led_ctrl(LedMode.OFF, 0) == b"\x00\x00"
+    assert payload_led_ctrl(LedMode.RAINBOW, 100) == b"\x01\x64"
+    assert payload_led_ctrl(LedMode.RAINBOW, 300) == b"\x01\xff"
+    assert payload_led_ctrl(LedMode.OFF, -5) == b"\x00\x00"
+
+    parser = FrameParser()
+    f_on = encode_frame(MsgType.LED_CTRL, payload_led_ctrl(LedMode.RAINBOW, 100), seq=1)
+    f_off = encode_frame(MsgType.LED_CTRL, payload_led_ctrl(LedMode.OFF, 0), seq=2)
+    frames = parser.feed(f_on + f_off)
+    assert len(frames) == 2
+    assert frames[0].msg_type == MsgType.LED_CTRL
+    assert frames[0].payload == b"\x01\x64"
+    assert frames[1].msg_type == MsgType.LED_CTRL
+    assert frames[1].payload == b"\x00\x00"
+    assert parser.crc_errors == 0
 
 
 def test_resync_past_boot_noise_and_split_chunks():
@@ -215,3 +235,21 @@ def test_servo_default_limits_and_relative_clamping():
     for _ in range(15):
         yaw, pitch = clamp_servo_angles(yaw - 15.0, pitch - 10.0, st)
     assert (yaw, pitch) == (-75.0, -10.0)
+
+
+def test_led_ctrl_encode_and_parse_roundtrip():
+    assert payload_led_ctrl(LedMode.OFF, 0) == b"\x00\x00"
+    assert payload_led_ctrl(LedMode.RAINBOW, 100) == b"\x01\x64"
+    assert payload_led_ctrl(LedMode.RAINBOW, 300) == b"\x01\xff"
+    assert payload_led_ctrl(LedMode.OFF, -5) == b"\x00\x00"
+
+    parser = FrameParser()
+    f_on = encode_frame(MsgType.LED_CTRL, payload_led_ctrl(LedMode.RAINBOW, 100), seq=1)
+    f_off = encode_frame(MsgType.LED_CTRL, payload_led_ctrl(LedMode.OFF, 0), seq=2)
+    frames = parser.feed(f_on + f_off)
+    assert len(frames) == 2
+    assert frames[0].msg_type == MsgType.LED_CTRL
+    assert frames[0].payload == b"\x01\x64"
+    assert frames[1].msg_type == MsgType.LED_CTRL
+    assert frames[1].payload == b"\x00\x00"
+    assert parser.crc_errors == 0

@@ -10,7 +10,14 @@ import pytest
 
 from telepresence.audio_meter import LipSyncEnvelope
 from telepresence.controller import TelepresenceBridge
-from telepresence.protocol import ACTIVE_EXPRESSIONS, DeviceState, DisplayMode, Expression
+from telepresence.protocol import (
+    ACTIVE_EXPRESSIONS,
+    DEFAULT_LED_BRIGHTNESS,
+    DeviceState,
+    DisplayMode,
+    Expression,
+    LedMode,
+)
 from telepresence.video_source import (
     CaptureRegion,
     TestCardSource,
@@ -33,6 +40,7 @@ class FakeDevice:
         self.lip_sync_calls = []
         self.video_frames = []
         self.camera_ctrl_calls = []
+        self.led_calls = []
 
     @property
     def state(self) -> DeviceState:
@@ -57,6 +65,10 @@ class FakeDevice:
 
     def send_video_frame(self, jpg: bytes, privacy: bool = False) -> bool:
         self.video_frames.append((jpg, privacy))
+        return True
+
+    def set_led(self, mode: LedMode, brightness: int = DEFAULT_LED_BRIGHTNESS) -> bool:
+        self.led_calls.append((mode, brightness))
         return True
 
 
@@ -300,3 +312,27 @@ def test_bridge_sends_all_6_active_expressions_in_face_mode():
             assert expr in sent_exprs
     finally:
         bridge.stop()
+
+
+def test_bridge_set_led_rainbow_and_auto_clear_on_stop():
+    dev = FakeDevice()
+    bridge = TelepresenceBridge(
+        device=dev,
+        audio_meter=FakeAudio(0.0),
+        video_source=TestCardSource(),
+    )
+    assert bridge.led_rainbow is False
+    assert bridge.set_led_rainbow(True) is True
+    assert bridge.led_rainbow is True
+    assert dev.led_calls[-1] == (LedMode.RAINBOW, DEFAULT_LED_BRIGHTNESS)
+
+    assert bridge.set_led_rainbow(False) is True
+    assert bridge.led_rainbow is False
+    assert dev.led_calls[-1] == (LedMode.OFF, DEFAULT_LED_BRIGHTNESS)
+
+    # Turning rainbow ON then stopping bridge clears LEDs cleanly
+    bridge.set_led_rainbow(True, brightness=120)
+    assert dev.led_calls[-1] == (LedMode.RAINBOW, 120)
+    bridge.stop()
+    assert bridge.led_rainbow is False
+    assert dev.led_calls[-1] == (LedMode.OFF, 0)

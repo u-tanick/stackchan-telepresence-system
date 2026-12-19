@@ -25,6 +25,7 @@ class MsgType(IntEnum):
     VIDEO_FRAME = 0x22
     CAMERA_CTRL = 0x30
     BEEP = 0x31
+    LED_CTRL = 0x32
 
     # CoreS3 -> PC
     PONG = 0x81
@@ -79,6 +80,14 @@ class ServoMoveMode(IntEnum):
     RELATIVE = 0
     ABSOLUTE = 1
     HOME = 2
+
+
+class LedMode(IntEnum):
+    OFF = 0
+    RAINBOW = 1
+
+
+DEFAULT_LED_BRIGHTNESS = 100
 
 
 @dataclass(frozen=True)
@@ -251,6 +260,13 @@ def payload_camera_ctrl(enable: bool, fps_max: int = 8, quality: int = 70) -> by
 
 def payload_beep(freq_hz: int = 880, duration_ms: int = 100) -> bytes:
     return struct.pack("<HH", int(freq_hz), int(duration_ms))
+
+
+def payload_led_ctrl(
+    mode: LedMode, brightness: int = DEFAULT_LED_BRIGHTNESS
+) -> bytes:
+    b = max(0, min(255, int(brightness)))
+    return struct.pack("<BB", int(mode), b)
 
 
 # --- Payload decoders (CoreS3 -> PC) ---

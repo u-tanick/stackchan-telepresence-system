@@ -12,7 +12,7 @@ import numpy as np
 
 from .audio_meter import SystemAudioMeter
 from .device import StackchanDevice
-from .protocol import DeviceState, DisplayMode, Expression
+from .protocol import DEFAULT_LED_BRIGHTNESS, DeviceState, DisplayMode, Expression, LedMode
 from .video_source import TestCardSource, VideoSource
 from .virtual_cam import VirtualCameraOutput
 
@@ -56,6 +56,8 @@ class TelepresenceBridge:
         self._cam_fps_window_start = time.monotonic()
         self._cam_fps_window_frames = 0
         self._expression = Expression.NEUTRAL
+        self._led_rainbow = False
+        self._led_brightness = DEFAULT_LED_BRIGHTNESS
         self._last_mouth_level = 0.0
         self._video_tx_count = 0
         self._privacy_video_tx_count = 0
@@ -105,6 +107,19 @@ class TelepresenceBridge:
     def set_expression(self, expr: Expression) -> None:
         self._expression = expr
 
+    @property
+    def led_rainbow(self) -> bool:
+        return self._led_rainbow
+
+    def set_led_rainbow(
+        self, enabled: bool, brightness: Optional[int] = None
+    ) -> bool:
+        self._led_rainbow = bool(enabled)
+        if brightness is not None:
+            self._led_brightness = max(0, min(255, int(brightness)))
+        mode = LedMode.RAINBOW if self._led_rainbow else LedMode.OFF
+        return self.device.set_led(mode, self._led_brightness)
+
     def get_latest_camera_bgr(self) -> Optional[np.ndarray]:
         with self._frame_lock:
             return None if self._latest_cam_bgr is None else self._latest_cam_bgr.copy()
@@ -142,6 +157,9 @@ class TelepresenceBridge:
             self._thread.join(timeout=2.0)
             self._thread = None
         if self.device.connected:
+            if self._led_rainbow:
+                self._led_rainbow = False
+                self.device.set_led(LedMode.OFF, 0)
             self.device.set_camera(False)
         self.device.stop()
         if self.video_source is not None:

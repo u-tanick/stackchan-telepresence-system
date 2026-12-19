@@ -36,6 +36,13 @@ def format_mode_short_label(mode: DisplayMode) -> str:
     return "プライバシー"
 
 
+def format_led_status_text(enabled: bool, actor: Optional[str] = None) -> str:
+    base = "✨ LED バー：🌈 レインボー点灯中" if enabled else "✨ LED バー：OFF"
+    if actor:
+        return f"{base}（{actor}）"
+    return base
+
+
 def format_expression_label(expr: Expression) -> str:
     labels = {
         Expression.NEUTRAL: "🙂 通常",
@@ -291,6 +298,78 @@ class TelepresenceControlView(discord.ui.View):
         await self._set_expression(interaction, Expression.DOUBT, "ぎもん")
 
 
+class TelepresenceExtraView(discord.ui.View):
+    """Compact follow-up sub-panel positioned right beneath the main 5-row panel."""
+
+    def __init__(
+        self,
+        bridge: TelepresenceBridge,
+        allowed_channel_id: Optional[int] = None,
+        allowed_role_id: Optional[int] = None,
+        cooldown_sec: float = 0.25,
+    ) -> None:
+        super().__init__(timeout=None)
+        self.bridge = bridge
+        self.allowed_channel_id = allowed_channel_id
+        self.allowed_role_id = allowed_role_id
+        self.cooldown_sec = cooldown_sec
+        self._last_action_ts = 0.0
+        self._sync_led_button_style()
+
+    def _sync_led_button_style(self) -> None:
+        active = bool(getattr(self.bridge, "led_rainbow", False))
+        if active:
+            self.btn_led_rainbow.label = "✨ キラキラ (ON)"
+            self.btn_led_rainbow.style = discord.ButtonStyle.success
+        else:
+            self.btn_led_rainbow.label = "✨ キラキラ"
+            self.btn_led_rainbow.style = discord.ButtonStyle.secondary
+
+    async def _guard(self, interaction: discord.Interaction) -> bool:
+        if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
+            await interaction.response.send_message(
+                "このチャンネルでは操作できません。", ephemeral=True
+            )
+            return False
+        if self.allowed_role_id and isinstance(interaction.user, discord.Member):
+            role_ids = {r.id for r in interaction.user.roles}
+            if self.allowed_role_id not in role_ids:
+                await interaction.response.send_message(
+                    "操作権限ロールがありません。", ephemeral=True
+                )
+                return False
+        now = time.monotonic()
+        if now - self._last_action_ts < self.cooldown_sec:
+            await interaction.response.defer()
+            return False
+        self._last_action_ts = now
+        if not self.bridge.device.connected:
+            self._sync_led_button_style()
+            await interaction.response.edit_message(
+                content=format_led_status_text(
+                    bool(getattr(self.bridge, "led_rainbow", False)),
+                    f"{interaction.user.display_name} / 未接続",
+                ),
+                view=self,
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="✨ キラキラ", style=discord.ButtonStyle.secondary, row=0)
+    async def btn_led_rainbow(
+        self, interaction: discord.Interaction, _: discord.ui.Button
+    ) -> None:
+        if not await self._guard(interaction):
+            return
+        next_on = not bool(getattr(self.bridge, "led_rainbow", False))
+        self.bridge.set_led_rainbow(next_on)
+        self._sync_led_button_style()
+        await interaction.response.edit_message(
+            content=format_led_status_text(next_on, interaction.user.display_name),
+            view=self,
+        )
+
+
 class PanelSyncManager:
     """Tracks active /stackchan panel messages and auto-syncs them when CoreS3 changes mode."""
 
@@ -416,6 +495,13 @@ def create_discord_bot(
             panel_sync.register(msg, view)
         except Exception as exc:
             logger.debug("Could not register slash panel for auto-sync: %s", exc)
+        extra_view = TelepresenceExtraView(
+            bridge, allowed_channel_id=allowed_channel_id, allowed_role_id=allowed_role_id
+        )
+        await interaction.followup.send(
+            content=format_led_status_text(bool(getattr(bridge, "led_rainbow", False))),
+            view=extra_view,
+        )
 
     @bot.command(name="stackchan")
     async def prefix_stackchan(ctx: commands.Context) -> None:
@@ -427,5 +513,12 @@ def create_discord_bot(
         )
         msg = await ctx.send(embed=build_status_embed(bridge), view=view)
         panel_sync.register(msg, view)
+        extra_view = TelepresenceExtraView(
+            bridge, allowed_channel_id=allowed_channel_id, allowed_role_id=allowed_role_id
+        )
+        await ctx.send(
+            content=format_led_status_text(bool(getattr(bridge, "led_rainbow", False))),
+            view=extra_view,
+        )
 
     return bot

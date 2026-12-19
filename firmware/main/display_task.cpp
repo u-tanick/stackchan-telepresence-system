@@ -24,6 +24,29 @@ constexpr TickType_t kFramePeriodTicks = pdMS_TO_TICKS(33); // ~30 fps
 constexpr std::uint32_t kToastDurationMs = 1600;
 constexpr std::uint32_t kVideoStaleMs = 3500;
 constexpr std::uint32_t kLipSyncTimeoutMs = 400;
+constexpr std::uint32_t kLedRainbowPeriodMs = 45; // ~22 Hz smooth flowing rainbow
+
+void hsv_to_rgb(float hue_deg, std::uint8_t brightness, std::uint8_t& out_r, std::uint8_t& out_g,
+                std::uint8_t& out_b) noexcept
+{
+    while (hue_deg < 0.0f) hue_deg += 360.0f;
+    while (hue_deg >= 360.0f) hue_deg -= 360.0f;
+    const float sector = hue_deg / 60.0f;
+    const int idx = static_cast<int>(sector) % 6;
+    const float frac = sector - static_cast<float>(idx);
+    const float v = static_cast<float>(brightness);
+    const std::uint8_t hi = static_cast<std::uint8_t>(v);
+    const std::uint8_t rise = static_cast<std::uint8_t>(v * frac);
+    const std::uint8_t fall = static_cast<std::uint8_t>(v * (1.0f - frac));
+    switch (idx) {
+    case 0: out_r = hi; out_g = rise; out_b = 0; break;
+    case 1: out_r = fall; out_g = hi; out_b = 0; break;
+    case 2: out_r = 0; out_g = hi; out_b = rise; break;
+    case 3: out_r = 0; out_g = fall; out_b = hi; break;
+    case 4: out_r = rise; out_g = 0; out_b = hi; break;
+    default: out_r = hi; out_g = 0; out_b = fall; break;
+    }
+}
 
 struct Rect {
     int x;
@@ -343,11 +366,49 @@ void display_task_entry(void* arg)
     std::uint32_t chime_step2_ms = 0;
     std::uint16_t chime_step2_freq = 0;
 
+    // M5_BASE 12-LED RGB bar (PY32 @ 0x6F) — initialized & updated exclusively in display_task
+    // so m5::In_I2C is never accessed concurrently from multiple tasks.
+    if (board != nullptr && board->has_led_bar()) {
+        if (!board->led_init()) {
+            ESP_LOGW(kTag, "Initial PY32 LED clear failed");
+        }
+    }
+    LedMode prev_led_mode = LedMode::Off;
+    std::uint32_t next_led_ms = 0;
+    std::array<std::uint8_t, BoardHal::kLedCount * 2> led_buf{};
+
     for (;;) {
         const std::uint32_t now = now_ms();
 
         // Poll M5 touch & buttons (uses m5::In_I2C safely — camera SCCB is idle)
         M5.update();
+
+        // Update M5_BASE RGB LED bar on the same m5::In_I2C owner task
+        if (board != nullptr && board->has_led_bar()) {
+            const auto cur_led_mode =
+                static_cast<LedMode>(st->led_mode.load(std::memory_order_relaxed));
+            if (cur_led_mode == LedMode::Rainbow) {
+                if (prev_led_mode != LedMode::Rainbow || now >= next_led_ms) {
+                    const std::uint8_t brightness =
+                        st->led_brightness.load(std::memory_order_relaxed);
+                    // Rotate full 360 deg rainbow every ~3.0 seconds
+                    const float base_hue =
+                        static_cast<float>(now % 3000u) * (360.0f / 3000.0f);
+                    for (std::size_t i = 0; i < BoardHal::kLedCount; ++i) {
+                        const float hue =
+                            base_hue + static_cast<float>(i) * (360.0f / BoardHal::kLedCount);
+                        std::uint8_t r = 0, g = 0, b = 0;
+                        hsv_to_rgb(hue, brightness, r, g, b);
+                        BoardHal::pack_rgb565_le(&led_buf[i * 2], r, g, b);
+                    }
+                    (void)board->led_write_rgb565_le(led_buf.data(), BoardHal::kLedCount);
+                    next_led_ms = now + kLedRainbowPeriodMs;
+                }
+            } else if (prev_led_mode != LedMode::Off) {
+                (void)board->led_clear();
+            }
+            prev_led_mode = cur_led_mode;
+        }
 
         // Update battery every 5s
         if (board != nullptr && now >= next_battery_ms) {

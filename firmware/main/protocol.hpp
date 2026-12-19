@@ -19,6 +19,7 @@ enum class MsgType : std::uint8_t {
     VideoFrame = 0x22,
     CameraCtrl = 0x30,
     Beep = 0x31,
+    LedCtrl = 0x32,
 
     // CoreS3 -> PC
     Pong = 0x81,

@@ -11,11 +11,13 @@ import serial
 from serial.tools import list_ports
 
 from .protocol import (
+    DEFAULT_LED_BRIGHTNESS,
     DeviceState,
     DisplayMode,
     Expression,
     Frame,
     FrameParser,
+    LedMode,
     MsgType,
     ServoMoveMode,
     VIDEO_FLAG_PRIVACY,
@@ -26,6 +28,7 @@ from .protocol import (
     payload_beep,
     payload_camera_ctrl,
     payload_hello,
+    payload_led_ctrl,
     payload_lip_sync,
     payload_ping,
     payload_servo_config,
@@ -187,6 +190,11 @@ class StackchanDevice:
 
     def beep(self, freq_hz: int = 880, duration_ms: int = 100) -> bool:
         return self._send(MsgType.BEEP, payload_beep(freq_hz, duration_ms))
+
+    def set_led(
+        self, mode: LedMode, brightness: int = DEFAULT_LED_BRIGHTNESS
+    ) -> bool:
+        return self._send(MsgType.LED_CTRL, payload_led_ctrl(mode, brightness))
 
     # --- Internal ---
 

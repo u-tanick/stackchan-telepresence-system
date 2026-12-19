@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <driver/gpio.h>
 #include <driver/uart.h>
@@ -18,11 +19,29 @@ struct ServoBusConfig {
 
 class BoardHal {
 public:
+    static constexpr std::size_t kLedCount = 12;
+
     bool begin();
     BoardKind kind() const noexcept { return kind_; }
+    bool has_led_bar() const noexcept { return has_py32_ && kind_ == BoardKind::M5Base; }
     ServoBusConfig servo_bus_config() const noexcept;
     bool set_servo_power(bool on);
     std::int8_t read_battery_pct() const;
+
+    // PY32 RGB LED bar helpers — call exclusively from display_task (the sole runtime
+    // m5::In_I2C user) to avoid lgfx I2C mutex contention. Graceful no-op on TakaoBase.
+    bool led_init();
+    bool led_write_rgb565_le(const std::uint8_t* data, std::size_t count);
+    bool led_clear();
+
+    static void pack_rgb565_le(std::uint8_t* out, std::uint8_t r, std::uint8_t g,
+                               std::uint8_t b) noexcept
+    {
+        const std::uint16_t v =
+            static_cast<std::uint16_t>(((r & 0xF8u) << 8) | ((g & 0xFCu) << 3) | (b >> 3));
+        out[0] = static_cast<std::uint8_t>(v & 0xFFu);        // lo: GGG BBBBB
+        out[1] = static_cast<std::uint8_t>((v >> 8) & 0xFFu); // hi: RRRRR GGG
+    }
 
 private:
     bool probe_py32();
@@ -30,6 +49,7 @@ private:
 
     BoardKind kind_ = BoardKind::Unknown;
     bool has_py32_ = false;
+    std::uint8_t led_count_ = static_cast<std::uint8_t>(kLedCount);
 };
 
 } // namespace telepresence

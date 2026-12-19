@@ -34,6 +34,11 @@ enum class Expression : std::uint8_t {
     Doubt = 6,
 };
 
+enum class LedMode : std::uint8_t {
+    Off = 0,
+    Rainbow = 1,
+};
+
 struct SharedState {
     // Board / Hardware capabilities
     std::atomic<std::uint8_t> board_kind{static_cast<std::uint8_t>(BoardKind::Unknown)};
@@ -81,6 +86,10 @@ struct SharedState {
     std::atomic<bool> beep_pending{false};
     std::atomic<std::uint16_t> beep_freq_hz{880};
     std::atomic<std::uint16_t> beep_duration_ms{100};
+
+    // M5_BASE RGB LED bar control (handled exclusively by display_task on m5::In_I2C)
+    std::atomic<std::uint8_t> led_mode{static_cast<std::uint8_t>(LedMode::Off)};
+    std::atomic<std::uint8_t> led_brightness{100};
 
     // Incoming JPEG video frame from PC (protected by video_mutex)
     static constexpr std::uint8_t kVideoFlagPrivacy = 0x01;

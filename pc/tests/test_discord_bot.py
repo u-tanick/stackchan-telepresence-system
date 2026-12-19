@@ -12,9 +12,11 @@ from telepresence.discord_bot import (
     DEFAULT_YAW_STEP_DEG,
     PanelSyncManager,
     TelepresenceControlView,
+    TelepresenceExtraView,
     build_status_embed,
     create_discord_bot,
     format_expression_label,
+    format_led_status_text,
     format_mode_label,
 )
 from telepresence.protocol import (
@@ -65,6 +67,8 @@ class DummyBridge:
         self.cam_fps = 7.8
         self.privacy_block_size = privacy_block_size
         self.expression = expression
+        self.led_rainbow = False
+        self.led_toggle_calls: list[bool] = []
         self.on_mode_changed = None
 
     @property
@@ -73,6 +77,11 @@ class DummyBridge:
 
     def set_expression(self, expr: Expression) -> None:
         self.expression = expr
+
+    def set_led_rainbow(self, enabled: bool) -> bool:
+        self.led_rainbow = bool(enabled)
+        self.led_toggle_calls.append(self.led_rainbow)
+        return True
 
 
 def test_build_status_embed_online():
@@ -270,5 +279,68 @@ def test_cores3_touch_mode_change_auto_syncs_discord_panel_and_prunes_missing():
         bridge.device.state.display_mode = DisplayMode.FACE
         await panel_sync.sync_panels(DisplayMode.FACE, source=0)
         assert panel_sync.tracked_count == 1
+
+    asyncio.run(_run())
+
+
+def test_discord_extra_view_led_rainbow_toggle_and_guards():
+    async def _run() -> None:
+        bridge = DummyBridge(connected=True, mode=DisplayMode.FACE)
+        extra = TelepresenceExtraView(
+            bridge, allowed_channel_id=555, cooldown_sec=0.0
+        )
+        buttons = [c for c in extra.children if isinstance(c, discord.ui.Button)]
+        assert len(buttons) == 1
+        btn = buttons[0]
+        assert btn.row == 0
+        assert btn.label == "✨ キラキラ"
+        assert btn.style == discord.ButtonStyle.secondary
+
+        # Channel guard rejects clicks from wrong channel
+        rejected = {}
+
+        async def _send_msg(content: str, *, ephemeral: bool = False):
+            rejected["content"] = content
+            rejected["ephemeral"] = ephemeral
+
+        wrong_ch = SimpleNamespace(
+            channel_id=999,
+            user=SimpleNamespace(display_name="Mallory"),
+            response=SimpleNamespace(send_message=_send_msg),
+        )
+        await btn.callback(wrong_ch)
+        assert rejected["ephemeral"] is True
+        assert bridge.led_toggle_calls == []
+
+        # Clicking in allowed channel toggles OFF -> ON (green) -> OFF (secondary)
+        edits: list[str] = []
+
+        async def _edit_msg(*, content=None, view=None):
+            edits.append(content)
+
+        ok_inter = SimpleNamespace(
+            channel_id=555,
+            user=SimpleNamespace(display_name="Alice"),
+            response=SimpleNamespace(edit_message=_edit_msg),
+        )
+        await btn.callback(ok_inter)
+        assert bridge.led_rainbow is True
+        assert bridge.led_toggle_calls == [True]
+        assert btn.label == "✨ キラキラ (ON)"
+        assert btn.style == discord.ButtonStyle.success
+        assert edits[-1] == format_led_status_text(True, "Alice")
+
+        await btn.callback(ok_inter)
+        assert bridge.led_rainbow is False
+        assert bridge.led_toggle_calls == [True, False]
+        assert btn.label == "✨ キラキラ"
+        assert btn.style == discord.ButtonStyle.secondary
+        assert edits[-1] == format_led_status_text(False, "Alice")
+
+        # Disconnected device does not toggle and reports 未接続
+        bridge.device.connected = False
+        await btn.callback(ok_inter)
+        assert bridge.led_toggle_calls == [True, False]
+        assert "未接続" in edits[-1]
 
     asyncio.run(_run())

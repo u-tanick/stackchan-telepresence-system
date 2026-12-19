@@ -91,6 +91,7 @@ def run_local_gui(
                 else st.display_mode.name
             )
 
+            led_str = "LED:RAINBOW" if bridge.led_rainbow else "LED:OFF"
             line1 = (
                 f"{conn_str} | {st.board_kind.name} | Mode:{mode_str} | "
                 f"Expr:{bridge.expression.name} | {vcam_str}"
@@ -98,11 +99,11 @@ def run_local_gui(
             line2 = (
                 f"Yaw:{st.yaw_deg:+5.1f} Pitch:{st.pitch_deg:+5.1f} | "
                 f"Cam:{bridge.cam_fps:4.1f}fps | Audio:{audio_mode}({bridge.last_mouth_level:.2f}) | "
-                f"Src:{bridge.video_source.name}"
+                f"Src:{bridge.video_source.name} | {led_str}"
             )
             line3 = (
-                "Keys: Arrows/WASD=Move  H=Home  M=Mode  V=VidSrc  R=ROI  "
-                "T=AudioTest  E=Expr  P=Snap  Q=Quit"
+                "Keys: Arrows/WASD=Move H=Home M=Mode V=VidSrc R=ROI "
+                "T=Audio E=Expr L=LED P=Snap Q=Quit"
             )
 
             cv2.putText(hud, line1, (10, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (120, 230, 170), 1, cv2.LINE_AA)
@@ -147,6 +148,10 @@ def run_local_gui(
                 expr_idx = (expr_idx + 1) % len(expr_list)
                 bridge.set_expression(expr_list[expr_idx])
                 logger.info("Expression -> %s", expr_list[expr_idx].name)
+            elif low in (ord("l"), ord("L")):
+                nxt = not bridge.led_rainbow
+                bridge.set_led_rainbow(nxt)
+                logger.info("LED rainbow -> %s", "ON" if nxt else "OFF")
             elif low in (ord("p"), ord("P")):
                 jpg = bridge.get_latest_camera_jpeg()
                 if jpg:
