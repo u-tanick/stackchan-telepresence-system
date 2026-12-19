@@ -2,6 +2,7 @@
 
 #include <M5Unified.h>
 #include <array>
+#include <cstring>
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -24,11 +25,15 @@ constexpr std::uint8_t kRegGpioPullUpLow = 0x09;
 constexpr std::uint8_t kRegGpioPullUpHigh = 0x0A;
 constexpr std::uint8_t kRegGpioPullDownLow = 0x0B;
 constexpr std::uint8_t kRegGpioPullDownHigh = 0x0C;
+constexpr std::uint8_t kRegGpioDrvLow = 0x13;
+constexpr std::uint8_t kRegGpioDrvHigh = 0x14;
 constexpr std::uint8_t kRegLedCfg = 0x24;       // bit[5:0]=count (0..32), bit6=refresh
 constexpr std::uint8_t kRegLedRamStart = 0x30;  // 2 bytes/LED RGB565 little-endian [lo, hi]
 constexpr std::uint8_t kLedCfgRefreshBit = 1u << 6;
 constexpr std::uint8_t kLedCfgCountMask = 0x3F;
 constexpr std::uint8_t kPinServoPowerEnable = 0;
+constexpr std::uint8_t kPinRgbLed = 13;         // WS2812 data pin (bit 5 of high GPIO regs)
+constexpr std::uint8_t kPinRgbLedMask = static_cast<std::uint8_t>(1u << (kPinRgbLed & 0x7));
 
 } // namespace
 
@@ -50,13 +55,15 @@ bool BoardHal::begin()
              static_cast<long>(M5.Display.height()),
              static_cast<int>(M5.Display.getRotation()));
 
-    // Configure speaker for UI confirmation tones
+    // Configure and eagerly initialize speaker BEFORE spawning runtime tasks so
+    // AW9523/AW88298 I2C setup finishes on Core 0 with zero m5::In_I2C contention.
     {
         auto spk = M5.Speaker.config();
         spk.task_priority = 4;
         spk.task_pinned_core = 1;
         M5.Speaker.config(spk);
         M5.Speaker.setVolume(128);
+        M5.Speaker.begin();
     }
 
     // Probe PY32 IO expander on M5 Stack-chan base (can take ~1s after cold boot)
@@ -71,12 +78,17 @@ bool BoardHal::begin()
 
     if (has_py32_) {
         kind_ = BoardKind::M5Base;
-        // Configure servo power enable pin and turn ON
+        // Configure servo power enable pin (Pin 0) and turn ON
         py32_write_bit(kRegGpioModeLow, kRegGpioModeHigh, kPinServoPowerEnable, true);
         py32_write_bit(kRegGpioPullDownLow, kRegGpioPullDownHigh, kPinServoPowerEnable, false);
         py32_write_bit(kRegGpioPullUpLow, kRegGpioPullUpHigh, kPinServoPowerEnable, true);
         set_servo_power(true);
-        ESP_LOGI(kTag, "Detected M5Base (PY32 @ 0x%02X), servo power ON", kPy32Addr);
+        // Configure WS2812 RGB LED bar pin (Pin 13) + LED count on Core 0 before tasks start
+        if (!led_init()) {
+            ESP_LOGW(kTag, "Initial PY32 LED bar setup failed");
+        }
+        ESP_LOGI(kTag, "Detected M5Base (PY32 @ 0x%02X), servo power ON, 12-LED bar initialized",
+                 kPy32Addr);
     } else {
         kind_ = BoardKind::TakaoBase;
         ESP_LOGI(kTag, "PY32 not found -> assuming TakaoBase (Port A TX=G2, RX=G1)");
@@ -128,11 +140,38 @@ bool BoardHal::led_init()
 {
     if (!has_led_bar()) return true;
     led_count_ = static_cast<std::uint8_t>(kLedCount & kLedCfgCountMask);
-    if (!m5::In_I2C.writeRegister8(kPy32Addr, kRegLedCfg, led_count_, kPy32I2cFreq)) {
-        ESP_LOGW(kTag, "PY32 LED cfg init failed");
+
+    // M5 Stack-chan base connects the 12-LED WS2812 strip to PY32 Pin 13 (bit 5 of high GPIO
+    // registers). After a PY32 cold boot/reset, Pin 13 defaults to Input (REG_GPIO_M_H = 0x00),
+    // which causes LED RAM/refresh I2C writes to ACK normally while the physical LEDs stay dark.
+    // Match official StackChan BSP setup: Output + Pull-up + Push-pull before setting LED count.
+    const bool dir_ok = py32_write_bit(kRegGpioModeLow, kRegGpioModeHigh, kPinRgbLed, true);
+    const bool pd_ok = py32_write_bit(kRegGpioPullDownLow, kRegGpioPullDownHigh, kPinRgbLed, false);
+    const bool pu_ok = py32_write_bit(kRegGpioPullUpLow, kRegGpioPullUpHigh, kPinRgbLed, true);
+    const bool drv_ok = py32_write_bit(kRegGpioDrvLow, kRegGpioDrvHigh, kPinRgbLed, false);
+    const bool cfg_ok = m5::In_I2C.writeRegister8(kPy32Addr, kRegLedCfg, led_count_, kPy32I2cFreq);
+    if (!dir_ok || !pd_ok || !pu_ok || !drv_ok || !cfg_ok) {
+        ESP_LOGW(kTag, "PY32 LED pin13/cfg init failed (dir=%d pd=%d pu=%d drv=%d cfg=%d)",
+                 dir_ok ? 1 : 0, pd_ok ? 1 : 0, pu_ok ? 1 : 0, drv_ok ? 1 : 0, cfg_ok ? 1 : 0);
         return false;
     }
     return led_clear();
+}
+
+bool BoardHal::led_ensure_ready()
+{
+    if (!has_led_bar()) return true;
+    const std::uint8_t gm_h = m5::In_I2C.readRegister8(kPy32Addr, kRegGpioModeHigh, kPy32I2cFreq);
+    if ((gm_h & kPinRgbLedMask) != 0u) {
+        return true;
+    }
+    ESP_LOGW(kTag, "PY32 Pin 13 mode lost (M_H=0x%02X) -> re-initializing LED bar", gm_h);
+    const bool dir_ok = py32_write_bit(kRegGpioModeLow, kRegGpioModeHigh, kPinRgbLed, true);
+    const bool pd_ok = py32_write_bit(kRegGpioPullDownLow, kRegGpioPullDownHigh, kPinRgbLed, false);
+    const bool pu_ok = py32_write_bit(kRegGpioPullUpLow, kRegGpioPullUpHigh, kPinRgbLed, true);
+    const bool drv_ok = py32_write_bit(kRegGpioDrvLow, kRegGpioDrvHigh, kPinRgbLed, false);
+    const bool cfg_ok = m5::In_I2C.writeRegister8(kPy32Addr, kRegLedCfg, led_count_, kPy32I2cFreq);
+    return dir_ok && pd_ok && pu_ok && drv_ok && cfg_ok;
 }
 
 bool BoardHal::led_write_rgb565_le(const std::uint8_t* data, std::size_t count)
@@ -141,16 +180,36 @@ bool BoardHal::led_write_rgb565_le(const std::uint8_t* data, std::size_t count)
     if (data == nullptr || count == 0) return true;
     if (count > kLedCount) count = kLedCount;
 
-    // 2 I2C transactions total (RAM burst + single cached count|bit6 latch) to keep
-    // m5::In_I2C bus traffic minimal and avoid RMW contention.
-    const bool ram_ok =
-        m5::In_I2C.writeRegister(kPy32Addr, kRegLedRamStart, data, count * 2, kPy32I2cFreq);
-    if (!ram_ok) {
+    // Single contiguous register+payload transfer with unconditional stop() so m5::In_I2C
+    // never leaves a transaction open on transient write errors.
+    std::array<std::uint8_t, 1 + kLedCount * 2> pkt{};
+    pkt[0] = kRegLedRamStart;
+    std::memcpy(&pkt[1], data, count * 2);
+
+    bool ram_ok = false;
+    if (m5::In_I2C.start(kPy32Addr, false, kPy32I2cFreq)) {
+        const bool wr_ok = m5::In_I2C.write(pkt.data(), 1 + count * 2);
+        const bool stop_ok = m5::In_I2C.stop();
+        ram_ok = wr_ok && stop_ok;
+    }
+
+    bool cfg_ok = false;
+    if (ram_ok) {
+        cfg_ok = m5::In_I2C.writeRegister8(
+            kPy32Addr, kRegLedCfg, static_cast<std::uint8_t>(led_count_ | kLedCfgRefreshBit),
+            kPy32I2cFreq);
+    }
+
+    if (!ram_ok || !cfg_ok) {
+        static std::uint32_t s_fail_count = 0;
+        ++s_fail_count;
+        if (s_fail_count <= 5u || (s_fail_count & 31u) == 0u) {
+            ESP_LOGW(kTag, "PY32 LED write failed #%lu (ram=%d cfg=%d)",
+                     static_cast<unsigned long>(s_fail_count), ram_ok ? 1 : 0, cfg_ok ? 1 : 0);
+        }
         return false;
     }
-    return m5::In_I2C.writeRegister8(
-        kPy32Addr, kRegLedCfg, static_cast<std::uint8_t>(led_count_ | kLedCfgRefreshBit),
-        kPy32I2cFreq);
+    return true;
 }
 
 bool BoardHal::led_clear()

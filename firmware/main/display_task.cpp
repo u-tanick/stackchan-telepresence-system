@@ -25,6 +25,7 @@ constexpr std::uint32_t kToastDurationMs = 1600;
 constexpr std::uint32_t kVideoStaleMs = 3500;
 constexpr std::uint32_t kLipSyncTimeoutMs = 400;
 constexpr std::uint32_t kLedRainbowPeriodMs = 45; // ~22 Hz smooth flowing rainbow
+constexpr std::uint32_t kDanceLedPeriodMs = 50;   // ~20 Hz dance strobe (friendly to PY32/I2C)
 constexpr std::uint32_t kDanceBeatMs = 435;       // 138 BPM
 constexpr std::uint32_t kDanceEighthMs = 217;     // Eighth-note step (~138 BPM)
 constexpr std::uint8_t kNormalSpeakerVol = 128;
@@ -391,15 +392,16 @@ void display_task_entry(void* arg)
     std::uint32_t chime_step2_ms = 0;
     std::uint16_t chime_step2_freq = 0;
 
-    // M5_BASE 12-LED RGB bar (PY32 @ 0x6F) — initialized & updated exclusively in display_task
-    // so m5::In_I2C is never accessed concurrently from multiple tasks.
+    // M5_BASE 12-LED RGB bar (PY32 @ 0x6F) — initialized in BoardHal::begin() before tasks start
+    // and updated exclusively here in display_task so m5::In_I2C has a single runtime owner.
     if (board != nullptr && board->has_led_bar()) {
-        if (!board->led_init()) {
-            ESP_LOGW(kTag, "Initial PY32 LED clear failed");
+        if (!board->led_ensure_ready()) {
+            ESP_LOGW(kTag, "PY32 LED bar readiness check failed");
         }
     }
     LedMode prev_led_mode = LedMode::Off;
     std::uint32_t next_led_ms = 0;
+    std::uint32_t next_dance_led_ms = 0;
     std::array<std::uint8_t, BoardHal::kLedCount * 2> led_buf{};
 
     // Dopagaki Dance Mode state (138 BPM audio + LED strobe + disco visuals)
@@ -454,6 +456,10 @@ void display_task_entry(void* arg)
             menu_wait_release = false;
             pressed_btn = -1;
             last_dance_eighth = 0xFFFFFFFFu;
+            next_dance_led_ms = 0;
+            if (board != nullptr && board->has_led_bar()) {
+                (void)board->led_ensure_ready();
+            }
             M5.Speaker.setVolume(kDanceSpeakerVol);
         } else if (!dance_now && prev_dance) {
             M5.Speaker.stop();
@@ -487,32 +493,38 @@ void display_task_entry(void* arg)
         // Update M5_BASE RGB LED bar on the same m5::In_I2C owner task
         if (board != nullptr && board->has_led_bar()) {
             if (dance_now) {
-                // High-tension beat-synced fast rainbow chase (~3x faster) + gold/white downbeat strobe
-                const float beat_phase =
-                    static_cast<float>(dance_elapsed % kDanceBeatMs) /
-                    static_cast<float>(kDanceBeatMs);
-                const bool downbeat_flash = (beat_phase < 0.16f);
-                const float base_hue =
-                    static_cast<float>(dance_elapsed % 900u) * (360.0f / 900.0f);
-                for (std::size_t i = 0; i < BoardHal::kLedCount; ++i) {
-                    std::uint8_t r = 0, g = 0, b = 0;
-                    if (downbeat_flash && ((i & 1u) == 0u)) {
-                        r = 255;
-                        g = 230;
-                        b = 150;
-                    } else {
-                        const float hue =
-                            base_hue + static_cast<float>(i) * (360.0f / BoardHal::kLedCount);
-                        hsv_to_rgb(hue, 150, r, g, b);
+                if (now >= next_dance_led_ms) {
+                    // High-tension beat-synced fast rainbow chase (~3x faster) + gold/white downbeat strobe
+                    const float beat_phase =
+                        static_cast<float>(dance_elapsed % kDanceBeatMs) /
+                        static_cast<float>(kDanceBeatMs);
+                    const bool downbeat_flash = (beat_phase < 0.16f);
+                    const float base_hue =
+                        static_cast<float>(dance_elapsed % 900u) * (360.0f / 900.0f);
+                    for (std::size_t i = 0; i < BoardHal::kLedCount; ++i) {
+                        std::uint8_t r = 0, g = 0, b = 0;
+                        if (downbeat_flash && ((i & 1u) == 0u)) {
+                            r = 180;
+                            g = 160;
+                            b = 100;
+                        } else {
+                            const float hue =
+                                base_hue + static_cast<float>(i) * (360.0f / BoardHal::kLedCount);
+                            hsv_to_rgb(hue, 120, r, g, b);
+                        }
+                        BoardHal::pack_rgb565_le(&led_buf[i * 2], r, g, b);
                     }
-                    BoardHal::pack_rgb565_le(&led_buf[i * 2], r, g, b);
+                    (void)board->led_write_rgb565_le(led_buf.data(), BoardHal::kLedCount);
+                    next_dance_led_ms = now + kDanceLedPeriodMs;
                 }
-                (void)board->led_write_rgb565_le(led_buf.data(), BoardHal::kLedCount);
             } else {
                 const auto cur_led_mode =
                     static_cast<LedMode>(st->led_mode.load(std::memory_order_relaxed));
                 if (cur_led_mode == LedMode::Rainbow) {
                     if (prev_led_mode != LedMode::Rainbow || now >= next_led_ms) {
+                        if (prev_led_mode != LedMode::Rainbow) {
+                            (void)board->led_ensure_ready();
+                        }
                         const std::uint8_t brightness =
                             st->led_brightness.load(std::memory_order_relaxed);
                         // Rotate full 360 deg rainbow every ~3.0 seconds
