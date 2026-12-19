@@ -26,6 +26,7 @@ class MsgType(IntEnum):
     CAMERA_CTRL = 0x30
     BEEP = 0x31
     LED_CTRL = 0x32
+    DANCE_CTRL = 0x33
 
     # CoreS3 -> PC
     PONG = 0x81
@@ -88,6 +89,7 @@ class LedMode(IntEnum):
 
 
 DEFAULT_LED_BRIGHTNESS = 100
+DANCE_FLAG_SOUND = 0x01
 
 
 @dataclass(frozen=True)
@@ -267,6 +269,11 @@ def payload_led_ctrl(
 ) -> bytes:
     b = max(0, min(255, int(brightness)))
     return struct.pack("<BB", int(mode), b)
+
+
+def payload_dance_ctrl(enabled: bool, sound: bool = True) -> bytes:
+    flags = DANCE_FLAG_SOUND if sound else 0
+    return struct.pack("<BB", 1 if enabled else 0, flags)
 
 
 # --- Payload decoders (CoreS3 -> PC) ---

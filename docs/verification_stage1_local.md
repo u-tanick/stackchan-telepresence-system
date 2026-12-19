@@ -58,7 +58,7 @@ cd stackchan-telepresence-system\pc
 ### キーボード操作一覧
 | キー | 動作 |
 | --- | --- |
-| `↑` `↓` `←` `→` または `W` `A` `S` `D` | 首振り（相対移動） |
+| `↑` `↓` `←` `→` | 首振り（相対移動：Yaw 15° / Pitch 10°） |
 | `H` | 正面（ホームポジション `0°, 0°`）へ復帰 |
 | `M` | 表示モード切替（`FACE` → `VIDEO` → `VIDEO_PRIVACY` を循環） |
 | `V` | 映像ソース切替（`testcard` → `screen` → `webcam`） |
@@ -66,6 +66,7 @@ cd stackchan-telepresence-system\pc
 | `T` | 擬似音声リップシンクテスト ON/OFF（OFF 時は PC 再生音量 WASAPI 連動） |
 | `E` | 顔モード表情切替（`NEUTRAL` → `HAPPY` → `SURPRISED` → `ANGRY` → `SAD` → `DOUBT` を循環） |
 | `L` | `M5_BASE` 背面 RGB LED バーのレインボー点灯 ON/OFF トグル |
+| `D` | `🕺 ドパガキダンス`（138 BPM 同期首振り・ディスコ演出・LED・8bit メロディ）ON/OFF トグル |
 | `P` | CoreS3 内蔵カメラのスナップショットを `captures/` に保存 |
 | `Q` / `Esc` | 終了 |
 

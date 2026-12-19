@@ -36,11 +36,19 @@ def format_mode_short_label(mode: DisplayMode) -> str:
     return "プライバシー"
 
 
-def format_led_status_text(enabled: bool, actor: Optional[str] = None) -> str:
-    base = "✨ LED バー：🌈 レインボー点灯中" if enabled else "✨ LED バー：OFF"
+def format_extra_status_text(
+    led_on: bool, dance_on: bool = False, actor: Optional[str] = None
+) -> str:
+    led_part = "✨ LED：🌈 ON" if led_on else "✨ LED：OFF"
+    dance_part = "🕺 ダンス中！" if dance_on else "🕺 ダンス：OFF"
+    base = f"{led_part} ｜ {dance_part}"
     if actor:
         return f"{base}（{actor}）"
     return base
+
+
+def format_led_status_text(enabled: bool, actor: Optional[str] = None) -> str:
+    return format_extra_status_text(led_on=enabled, dance_on=False, actor=actor)
 
 
 def format_expression_label(expr: Expression) -> str:
@@ -314,16 +322,31 @@ class TelepresenceExtraView(discord.ui.View):
         self.allowed_role_id = allowed_role_id
         self.cooldown_sec = cooldown_sec
         self._last_action_ts = 0.0
-        self._sync_led_button_style()
+        self._sync_extra_button_styles()
 
-    def _sync_led_button_style(self) -> None:
-        active = bool(getattr(self.bridge, "led_rainbow", False))
-        if active:
+    def _sync_extra_button_styles(self) -> None:
+        led_on = bool(getattr(self.bridge, "led_rainbow", False))
+        if led_on:
             self.btn_led_rainbow.label = "✨ キラキラ (ON)"
             self.btn_led_rainbow.style = discord.ButtonStyle.success
         else:
             self.btn_led_rainbow.label = "✨ キラキラ"
             self.btn_led_rainbow.style = discord.ButtonStyle.secondary
+
+        dance_on = bool(getattr(self.bridge, "dance_active", False))
+        if dance_on:
+            self.btn_dance.label = "🕺 ドパガキダンス (ON)"
+            self.btn_dance.style = discord.ButtonStyle.success
+        else:
+            self.btn_dance.label = "🕺 ドパガキダンス"
+            self.btn_dance.style = discord.ButtonStyle.secondary
+
+    def _current_status_text(self, actor: Optional[str] = None) -> str:
+        return format_extra_status_text(
+            led_on=bool(getattr(self.bridge, "led_rainbow", False)),
+            dance_on=bool(getattr(self.bridge, "dance_active", False)),
+            actor=actor,
+        )
 
     async def _guard(self, interaction: discord.Interaction) -> bool:
         if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
@@ -344,11 +367,10 @@ class TelepresenceExtraView(discord.ui.View):
             return False
         self._last_action_ts = now
         if not self.bridge.device.connected:
-            self._sync_led_button_style()
+            self._sync_extra_button_styles()
             await interaction.response.edit_message(
-                content=format_led_status_text(
-                    bool(getattr(self.bridge, "led_rainbow", False)),
-                    f"{interaction.user.display_name} / 未接続",
+                content=self._current_status_text(
+                    f"{interaction.user.display_name} / 未接続"
                 ),
                 view=self,
             )
@@ -363,9 +385,23 @@ class TelepresenceExtraView(discord.ui.View):
             return
         next_on = not bool(getattr(self.bridge, "led_rainbow", False))
         self.bridge.set_led_rainbow(next_on)
-        self._sync_led_button_style()
+        self._sync_extra_button_styles()
         await interaction.response.edit_message(
-            content=format_led_status_text(next_on, interaction.user.display_name),
+            content=self._current_status_text(interaction.user.display_name),
+            view=self,
+        )
+
+    @discord.ui.button(label="🕺 ドパガキダンス", style=discord.ButtonStyle.secondary, row=0)
+    async def btn_dance(
+        self, interaction: discord.Interaction, _: discord.ui.Button
+    ) -> None:
+        if not await self._guard(interaction):
+            return
+        next_on = not bool(getattr(self.bridge, "dance_active", False))
+        self.bridge.set_dance(next_on, sound=True)
+        self._sync_extra_button_styles()
+        await interaction.response.edit_message(
+            content=self._current_status_text(interaction.user.display_name),
             view=self,
         )
 
@@ -499,7 +535,10 @@ def create_discord_bot(
             bridge, allowed_channel_id=allowed_channel_id, allowed_role_id=allowed_role_id
         )
         await interaction.followup.send(
-            content=format_led_status_text(bool(getattr(bridge, "led_rainbow", False))),
+            content=format_extra_status_text(
+                led_on=bool(getattr(bridge, "led_rainbow", False)),
+                dance_on=bool(getattr(bridge, "dance_active", False)),
+            ),
             view=extra_view,
         )
 
@@ -517,7 +556,10 @@ def create_discord_bot(
             bridge, allowed_channel_id=allowed_channel_id, allowed_role_id=allowed_role_id
         )
         await ctx.send(
-            content=format_led_status_text(bool(getattr(bridge, "led_rainbow", False))),
+            content=format_extra_status_text(
+                led_on=bool(getattr(bridge, "led_rainbow", False)),
+                dance_on=bool(getattr(bridge, "dance_active", False)),
+            ),
             view=extra_view,
         )
 

@@ -11,6 +11,8 @@ class AvatarRenderer {
 public:
     void render(M5Canvas& canvas, std::uint32_t now_ms, float target_mouth_open,
                 Expression expr, float gaze_x, float gaze_y, bool usb_connected);
+    void render_dance(M5Canvas& canvas, std::uint32_t now_ms, std::uint32_t dance_elapsed_ms,
+                      bool usb_connected);
 
 private:
     float smooth_mouth_ = 0.0f;

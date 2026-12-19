@@ -6,6 +6,7 @@ import pytest
 from telepresence.protocol import (
     ACTIVE_EXPRESSIONS,
     BoardKind,
+    DANCE_FLAG_SOUND,
     DeviceState,
     DisplayMode,
     Expression,
@@ -23,6 +24,7 @@ from telepresence.protocol import (
     next_display_mode,
     payload_beep,
     payload_camera_ctrl,
+    payload_dance_ctrl,
     payload_hello,
     payload_led_ctrl,
     payload_lip_sync,
@@ -80,6 +82,24 @@ def test_led_ctrl_encode_and_parse_roundtrip():
     assert frames[0].msg_type == MsgType.LED_CTRL
     assert frames[0].payload == b"\x01\x64"
     assert frames[1].msg_type == MsgType.LED_CTRL
+    assert frames[1].payload == b"\x00\x00"
+    assert parser.crc_errors == 0
+
+
+def test_dance_ctrl_encode_and_parse_roundtrip():
+    assert payload_dance_ctrl(True, sound=True) == bytes([1, DANCE_FLAG_SOUND])
+    assert payload_dance_ctrl(True, sound=False) == b"\x01\x00"
+    assert payload_dance_ctrl(False, sound=True) == bytes([0, DANCE_FLAG_SOUND])
+    assert payload_dance_ctrl(False, sound=False) == b"\x00\x00"
+
+    parser = FrameParser()
+    f_on = encode_frame(MsgType.DANCE_CTRL, payload_dance_ctrl(True, sound=True), seq=1)
+    f_off = encode_frame(MsgType.DANCE_CTRL, payload_dance_ctrl(False, sound=False), seq=2)
+    frames = parser.feed(f_on + f_off)
+    assert len(frames) == 2
+    assert frames[0].msg_type == MsgType.DANCE_CTRL
+    assert frames[0].payload == b"\x01\x01"
+    assert frames[1].msg_type == MsgType.DANCE_CTRL
     assert frames[1].payload == b"\x00\x00"
     assert parser.crc_errors == 0
 
@@ -251,5 +271,23 @@ def test_led_ctrl_encode_and_parse_roundtrip():
     assert frames[0].msg_type == MsgType.LED_CTRL
     assert frames[0].payload == b"\x01\x64"
     assert frames[1].msg_type == MsgType.LED_CTRL
+    assert frames[1].payload == b"\x00\x00"
+    assert parser.crc_errors == 0
+
+
+def test_dance_ctrl_encode_and_parse_roundtrip():
+    assert payload_dance_ctrl(True, sound=True) == bytes([1, DANCE_FLAG_SOUND])
+    assert payload_dance_ctrl(True, sound=False) == b"\x01\x00"
+    assert payload_dance_ctrl(False, sound=True) == bytes([0, DANCE_FLAG_SOUND])
+    assert payload_dance_ctrl(False, sound=False) == b"\x00\x00"
+
+    parser = FrameParser()
+    f_on = encode_frame(MsgType.DANCE_CTRL, payload_dance_ctrl(True, sound=True), seq=1)
+    f_off = encode_frame(MsgType.DANCE_CTRL, payload_dance_ctrl(False, sound=False), seq=2)
+    frames = parser.feed(f_on + f_off)
+    assert len(frames) == 2
+    assert frames[0].msg_type == MsgType.DANCE_CTRL
+    assert frames[0].payload == b"\x01\x01"
+    assert frames[1].msg_type == MsgType.DANCE_CTRL
     assert frames[1].payload == b"\x00\x00"
     assert parser.crc_errors == 0

@@ -25,6 +25,31 @@ constexpr std::uint32_t kToastDurationMs = 1600;
 constexpr std::uint32_t kVideoStaleMs = 3500;
 constexpr std::uint32_t kLipSyncTimeoutMs = 400;
 constexpr std::uint32_t kLedRainbowPeriodMs = 45; // ~22 Hz smooth flowing rainbow
+constexpr std::uint32_t kDanceBeatMs = 435;       // 138 BPM
+constexpr std::uint32_t kDanceEighthMs = 217;     // Eighth-note step (~138 BPM)
+constexpr std::uint8_t kNormalSpeakerVol = 128;
+constexpr std::uint8_t kDanceSpeakerVol = 155;
+
+// Original 138 BPM 8-bar (64 eighth-note, ~13.9s) Chinese-pentatonic Eurobeat rave chiptune.
+// Interleaves punchy low octave-3/4 bass pings with soaring A-minor/C-major pentatonic synth leads.
+struct DanceNote {
+    std::uint16_t freq_hz;
+    std::uint16_t dur_ms;
+};
+constexpr std::array<DanceNote, 64> kDanceMelody = {{
+    // Bars 1-2: Bouncy syncopated Chinese-festival synth hook (4th/5th leaps)
+    { 659, 150}, { 880, 150}, {1047, 180}, { 880, 125}, { 784, 150}, { 659, 150}, { 587, 170}, { 659, 130},
+    { 784, 150}, { 880, 150}, {1175, 185}, {1047, 130}, { 880, 150}, { 784, 140}, { 659, 180}, {   0,   0},
+    // Bars 3-4: Uplifting soaring high-octave chorus phrase
+    { 880, 150}, {1047, 150}, {1175, 150}, {1319, 185}, {1175, 140}, {1047, 140}, { 880, 175}, {1047, 130},
+    {1175, 150}, {1319, 150}, {1568, 185}, {1319, 140}, {1175, 140}, {1047, 140}, { 880, 185}, {   0,   0},
+    // Bars 5-6: High-energy alternating low-bass-hit + high-lead Eurobeat rave riff
+    { 220, 115}, { 880, 150}, { 330, 115}, {1047, 150}, { 392, 115}, {1175, 165}, { 294, 115}, {1047, 145},
+    { 262, 115}, {1319, 165}, { 392, 115}, {1175, 145}, { 330, 115}, {1047, 150}, { 392, 115}, { 880, 165},
+    // Bars 7-8: Driving pentatonic turnaround climb back into Bar 1
+    { 294, 115}, { 880, 145}, {1047, 145}, {1175, 160}, { 330, 115}, { 784, 145}, { 880, 145}, {1047, 160},
+    {1175, 140}, {1047, 140}, {1175, 140}, {1319, 155}, {1568, 175}, {1319, 135}, {1760, 185}, {   0,   0},
+}};
 
 void hsv_to_rgb(float hue_deg, std::uint8_t brightness, std::uint8_t& out_r, std::uint8_t& out_g,
                 std::uint8_t& out_b) noexcept
@@ -377,38 +402,16 @@ void display_task_entry(void* arg)
     std::uint32_t next_led_ms = 0;
     std::array<std::uint8_t, BoardHal::kLedCount * 2> led_buf{};
 
+    // Dopagaki Dance Mode state (138 BPM audio + LED strobe + disco visuals)
+    bool prev_dance = false;
+    std::uint32_t last_dance_eighth = 0xFFFFFFFFu;
+    bool dance_touch_wait_release = false;
+
     for (;;) {
         const std::uint32_t now = now_ms();
 
         // Poll M5 touch & buttons (uses m5::In_I2C safely — camera SCCB is idle)
         M5.update();
-
-        // Update M5_BASE RGB LED bar on the same m5::In_I2C owner task
-        if (board != nullptr && board->has_led_bar()) {
-            const auto cur_led_mode =
-                static_cast<LedMode>(st->led_mode.load(std::memory_order_relaxed));
-            if (cur_led_mode == LedMode::Rainbow) {
-                if (prev_led_mode != LedMode::Rainbow || now >= next_led_ms) {
-                    const std::uint8_t brightness =
-                        st->led_brightness.load(std::memory_order_relaxed);
-                    // Rotate full 360 deg rainbow every ~3.0 seconds
-                    const float base_hue =
-                        static_cast<float>(now % 3000u) * (360.0f / 3000.0f);
-                    for (std::size_t i = 0; i < BoardHal::kLedCount; ++i) {
-                        const float hue =
-                            base_hue + static_cast<float>(i) * (360.0f / BoardHal::kLedCount);
-                        std::uint8_t r = 0, g = 0, b = 0;
-                        hsv_to_rgb(hue, brightness, r, g, b);
-                        BoardHal::pack_rgb565_le(&led_buf[i * 2], r, g, b);
-                    }
-                    (void)board->led_write_rgb565_le(led_buf.data(), BoardHal::kLedCount);
-                    next_led_ms = now + kLedRainbowPeriodMs;
-                }
-            } else if (prev_led_mode != LedMode::Off) {
-                (void)board->led_clear();
-            }
-            prev_led_mode = cur_led_mode;
-        }
 
         // Update battery every 5s
         if (board != nullptr && now >= next_battery_ms) {
@@ -416,22 +419,13 @@ void display_task_entry(void* arg)
             next_battery_ms = now + 5000;
         }
 
-        // Play pending second chime tone if scheduled
-        if (chime_step2_ms != 0 && now >= chime_step2_ms) {
-            M5.Speaker.tone(static_cast<float>(chime_step2_freq), 90);
-            chime_step2_ms = 0;
-        }
+        // Check Dopagaki Dance Mode state & transitions
+        bool dance_now = st->dance_active.load(std::memory_order_acquire);
+        const std::uint32_t dance_start = st->dance_start_ms.load(std::memory_order_relaxed);
+        const std::uint32_t dance_elapsed =
+            (dance_now && now >= dance_start) ? (now - dance_start) : 0u;
 
-        // Handle PC-requested beep
-        if (st->beep_pending.exchange(false, std::memory_order_acq_rel)) {
-            const std::uint16_t f = st->beep_freq_hz.load(std::memory_order_relaxed);
-            const std::uint16_t d = st->beep_duration_ms.load(std::memory_order_relaxed);
-            if (f >= 100 && f <= 8000 && d >= 10 && d <= 2000) {
-                M5.Speaker.tone(static_cast<float>(f), d);
-            }
-        }
-
-        // Touch state machine for tap-to-open 2-button mode menu
+        // Touch handling: tapping CoreS3 screen during dance stops dance cleanly so user is never stuck
         const auto td = M5.Touch.getDetail();
         const bool pressed = td.isPressed();
         if (pressed) {
@@ -439,31 +433,153 @@ void display_task_entry(void* arg)
             last_touch_y = td.y;
         }
 
-        if (!menu_open) {
+        if (dance_now) {
             if (pressed && !prev_pressed) {
-                // Open menu on rising edge; wait for finger release before accepting a selection
-                menu_open = true;
-                menu_wait_release = true;
-                pressed_btn = -1;
-            }
-        } else if (menu_wait_release) {
-            if (!pressed) {
-                menu_wait_release = false;
-            }
-        } else {
-            if (pressed) {
-                pressed_btn = hit_test_menu_button(last_touch_x, last_touch_y);
-            } else if (prev_pressed) {
-                // Finger lifted: commit selection if released inside a button, else dismiss cleanly
-                const int hit = hit_test_menu_button(last_touch_x, last_touch_y);
-                if (hit == 0 || hit == 1) {
-                    const auto cur =
-                        static_cast<DisplayMode>(st->display_mode.load(std::memory_order_relaxed));
-                    const auto opts = other_modes(cur);
-                    st->request_mode(opts[hit], /*source=*/0);
-                }
+                st->dance_active.store(false, std::memory_order_release);
+                dance_now = false;
+                dance_touch_wait_release = true;
                 menu_open = false;
+                menu_wait_release = false;
                 pressed_btn = -1;
+            }
+        } else if (dance_touch_wait_release) {
+            if (!pressed) {
+                dance_touch_wait_release = false;
+            }
+        }
+
+        // Handle dance start / stop transitions cleanly (speaker volume/stop + LED restore)
+        if (dance_now && !prev_dance) {
+            menu_open = false;
+            menu_wait_release = false;
+            pressed_btn = -1;
+            last_dance_eighth = 0xFFFFFFFFu;
+            M5.Speaker.setVolume(kDanceSpeakerVol);
+        } else if (!dance_now && prev_dance) {
+            M5.Speaker.stop();
+            M5.Speaker.setVolume(kNormalSpeakerVol);
+            last_dance_eighth = 0xFFFFFFFFu;
+            // Restore pre-dance LED state immediately (clear if normal LED mode is OFF)
+            if (board != nullptr && board->has_led_bar()) {
+                const auto cur_led_mode =
+                    static_cast<LedMode>(st->led_mode.load(std::memory_order_relaxed));
+                if (cur_led_mode == LedMode::Off) {
+                    (void)board->led_clear();
+                }
+                prev_led_mode = LedMode::Off;
+                next_led_ms = 0;
+            }
+        }
+        prev_dance = dance_now;
+
+        // Non-blocking 138 BPM 8-bit Chinese-pentatonic Eurobeat melody sequencer
+        if (dance_now && st->dance_sound_enabled.load(std::memory_order_relaxed)) {
+            const std::uint32_t eighth_idx = dance_elapsed / kDanceEighthMs;
+            if (eighth_idx != last_dance_eighth) {
+                last_dance_eighth = eighth_idx;
+                const auto& note = kDanceMelody[eighth_idx % kDanceMelody.size()];
+                if (note.freq_hz > 0 && note.dur_ms > 0) {
+                    M5.Speaker.tone(static_cast<float>(note.freq_hz), note.dur_ms);
+                }
+            }
+        }
+
+        // Update M5_BASE RGB LED bar on the same m5::In_I2C owner task
+        if (board != nullptr && board->has_led_bar()) {
+            if (dance_now) {
+                // High-tension beat-synced fast rainbow chase (~3x faster) + gold/white downbeat strobe
+                const float beat_phase =
+                    static_cast<float>(dance_elapsed % kDanceBeatMs) /
+                    static_cast<float>(kDanceBeatMs);
+                const bool downbeat_flash = (beat_phase < 0.16f);
+                const float base_hue =
+                    static_cast<float>(dance_elapsed % 900u) * (360.0f / 900.0f);
+                for (std::size_t i = 0; i < BoardHal::kLedCount; ++i) {
+                    std::uint8_t r = 0, g = 0, b = 0;
+                    if (downbeat_flash && ((i & 1u) == 0u)) {
+                        r = 255;
+                        g = 230;
+                        b = 150;
+                    } else {
+                        const float hue =
+                            base_hue + static_cast<float>(i) * (360.0f / BoardHal::kLedCount);
+                        hsv_to_rgb(hue, 150, r, g, b);
+                    }
+                    BoardHal::pack_rgb565_le(&led_buf[i * 2], r, g, b);
+                }
+                (void)board->led_write_rgb565_le(led_buf.data(), BoardHal::kLedCount);
+            } else {
+                const auto cur_led_mode =
+                    static_cast<LedMode>(st->led_mode.load(std::memory_order_relaxed));
+                if (cur_led_mode == LedMode::Rainbow) {
+                    if (prev_led_mode != LedMode::Rainbow || now >= next_led_ms) {
+                        const std::uint8_t brightness =
+                            st->led_brightness.load(std::memory_order_relaxed);
+                        // Rotate full 360 deg rainbow every ~3.0 seconds
+                        const float base_hue =
+                            static_cast<float>(now % 3000u) * (360.0f / 3000.0f);
+                        for (std::size_t i = 0; i < BoardHal::kLedCount; ++i) {
+                            const float hue =
+                                base_hue + static_cast<float>(i) * (360.0f / BoardHal::kLedCount);
+                            std::uint8_t r = 0, g = 0, b = 0;
+                            hsv_to_rgb(hue, brightness, r, g, b);
+                            BoardHal::pack_rgb565_le(&led_buf[i * 2], r, g, b);
+                        }
+                        (void)board->led_write_rgb565_le(led_buf.data(), BoardHal::kLedCount);
+                        next_led_ms = now + kLedRainbowPeriodMs;
+                    }
+                } else if (prev_led_mode != LedMode::Off) {
+                    (void)board->led_clear();
+                }
+                prev_led_mode = cur_led_mode;
+            }
+        }
+
+        // Play pending second chime tone if scheduled (skip while dancing)
+        if (!dance_now && chime_step2_ms != 0 && now >= chime_step2_ms) {
+            M5.Speaker.tone(static_cast<float>(chime_step2_freq), 90);
+            chime_step2_ms = 0;
+        }
+
+        // Handle PC-requested beep (skip while dancing)
+        if (st->beep_pending.exchange(false, std::memory_order_acq_rel)) {
+            if (!dance_now) {
+                const std::uint16_t f = st->beep_freq_hz.load(std::memory_order_relaxed);
+                const std::uint16_t d = st->beep_duration_ms.load(std::memory_order_relaxed);
+                if (f >= 100 && f <= 8000 && d >= 10 && d <= 2000) {
+                    M5.Speaker.tone(static_cast<float>(f), d);
+                }
+            }
+        }
+
+        // Touch state machine for tap-to-open 2-button mode menu (inactive while dancing)
+        if (!dance_now && !dance_touch_wait_release) {
+            if (!menu_open) {
+                if (pressed && !prev_pressed) {
+                    // Open menu on rising edge; wait for finger release before accepting a selection
+                    menu_open = true;
+                    menu_wait_release = true;
+                    pressed_btn = -1;
+                }
+            } else if (menu_wait_release) {
+                if (!pressed) {
+                    menu_wait_release = false;
+                }
+            } else {
+                if (pressed) {
+                    pressed_btn = hit_test_menu_button(last_touch_x, last_touch_y);
+                } else if (prev_pressed) {
+                    // Finger lifted: commit selection if released inside a button, else dismiss cleanly
+                    const int hit = hit_test_menu_button(last_touch_x, last_touch_y);
+                    if (hit == 0 || hit == 1) {
+                        const auto cur =
+                            static_cast<DisplayMode>(st->display_mode.load(std::memory_order_relaxed));
+                        const auto opts = other_modes(cur);
+                        st->request_mode(opts[hit], /*source=*/0);
+                    }
+                    menu_open = false;
+                    pressed_btn = -1;
+                }
             }
         }
         prev_pressed = pressed;
@@ -513,7 +629,9 @@ void display_task_entry(void* arg)
         const float pitch_deg =
             static_cast<float>(st->current_pitch_x10.load(std::memory_order_relaxed)) * 0.1f;
 
-        if (mode == DisplayMode::Face) {
+        if (dance_now) {
+            avatar.render_dance(canvas, now, dance_elapsed, usb_connected);
+        } else if (mode == DisplayMode::Face) {
             const std::uint32_t last_lip = st->last_lip_sync_ms.load(std::memory_order_relaxed);
             float mouth_open = 0.0f;
             if (last_lip != 0 && (now - last_lip) < kLipSyncTimeoutMs) {

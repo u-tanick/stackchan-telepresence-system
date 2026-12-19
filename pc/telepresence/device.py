@@ -27,6 +27,7 @@ from .protocol import (
     encode_frame,
     payload_beep,
     payload_camera_ctrl,
+    payload_dance_ctrl,
     payload_hello,
     payload_led_ctrl,
     payload_lip_sync,
@@ -195,6 +196,9 @@ class StackchanDevice:
         self, mode: LedMode, brightness: int = DEFAULT_LED_BRIGHTNESS
     ) -> bool:
         return self._send(MsgType.LED_CTRL, payload_led_ctrl(mode, brightness))
+
+    def set_dance(self, enabled: bool, sound: bool = True) -> bool:
+        return self._send(MsgType.DANCE_CTRL, payload_dance_ctrl(enabled, sound=sound))
 
     # --- Internal ---
 

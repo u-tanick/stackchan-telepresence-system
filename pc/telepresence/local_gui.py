@@ -91,19 +91,20 @@ def run_local_gui(
                 else st.display_mode.name
             )
 
-            led_str = "LED:RAINBOW" if bridge.led_rainbow else "LED:OFF"
+            led_str = "LED:ON" if bridge.led_rainbow else "LED:OFF"
+            dance_str = "DANCE:ON" if bridge.dance_active else "DANCE:OFF"
             line1 = (
                 f"{conn_str} | {st.board_kind.name} | Mode:{mode_str} | "
-                f"Expr:{bridge.expression.name} | {vcam_str}"
+                f"Expr:{bridge.expression.name} | {dance_str}"
             )
             line2 = (
                 f"Yaw:{st.yaw_deg:+5.1f} Pitch:{st.pitch_deg:+5.1f} | "
-                f"Cam:{bridge.cam_fps:4.1f}fps | Audio:{audio_mode}({bridge.last_mouth_level:.2f}) | "
+                f"Cam:{bridge.cam_fps:4.1f}fps | {vcam_str} | "
                 f"Src:{bridge.video_source.name} | {led_str}"
             )
             line3 = (
-                "Keys: Arrows/WASD=Move H=Home M=Mode V=VidSrc R=ROI "
-                "T=Audio E=Expr L=LED P=Snap Q=Quit"
+                "Keys: Arrows=Move H=Home M=Mode V=VidSrc R=ROI "
+                "T=Audio E=Expr L=LED D=Dance P=Snap Q=Quit"
             )
 
             cv2.putText(hud, line1, (10, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (120, 230, 170), 1, cv2.LINE_AA)
@@ -120,14 +121,18 @@ def run_local_gui(
 
             if low in (ord("q"), ord("Q"), 27):
                 break
-            elif key == KEY_LEFT or low in (ord("a"), ord("A")):
+            elif key == KEY_LEFT:
                 bridge.device.move_relative(-step_deg, 0.0)
-            elif key == KEY_RIGHT or low in (ord("d"), ord("D")):
+            elif key == KEY_RIGHT:
                 bridge.device.move_relative(+step_deg, 0.0)
-            elif key == KEY_UP or low in (ord("w"), ord("W")):
+            elif key == KEY_UP:
                 bridge.device.move_relative(0.0, +pitch_step_deg)
-            elif key == KEY_DOWN or low in (ord("s"), ord("S")):
+            elif key == KEY_DOWN:
                 bridge.device.move_relative(0.0, -pitch_step_deg)
+            elif low in (ord("d"), ord("D")):
+                nxt = not bridge.dance_active
+                bridge.set_dance(nxt, sound=True)
+                logger.info("Dopagaki Dance -> %s", "ON" if nxt else "OFF")
             elif low in (ord("h"), ord("H")):
                 bridge.device.go_home()
             elif low in (ord("m"), ord("M")):

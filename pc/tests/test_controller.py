@@ -41,6 +41,7 @@ class FakeDevice:
         self.video_frames = []
         self.camera_ctrl_calls = []
         self.led_calls = []
+        self.dance_calls = []
 
     @property
     def state(self) -> DeviceState:
@@ -69,6 +70,10 @@ class FakeDevice:
 
     def set_led(self, mode: LedMode, brightness: int = DEFAULT_LED_BRIGHTNESS) -> bool:
         self.led_calls.append((mode, brightness))
+        return True
+
+    def set_dance(self, enabled: bool, sound: bool = True) -> bool:
+        self.dance_calls.append((enabled, sound))
         return True
 
 
@@ -336,3 +341,26 @@ def test_bridge_set_led_rainbow_and_auto_clear_on_stop():
     bridge.stop()
     assert bridge.led_rainbow is False
     assert dev.led_calls[-1] == (LedMode.OFF, 0)
+
+
+def test_bridge_set_dance_and_auto_stop_on_bridge_stop():
+    dev = FakeDevice()
+    bridge = TelepresenceBridge(
+        device=dev,
+        audio_meter=FakeAudio(0.0),
+        video_source=TestCardSource(),
+    )
+    assert bridge.dance_active is False
+    assert bridge.set_dance(True, sound=True) is True
+    assert bridge.dance_active is True
+    assert dev.dance_calls[-1] == (True, True)
+
+    assert bridge.set_dance(False, sound=True) is True
+    assert bridge.dance_active is False
+    assert dev.dance_calls[-1] == (False, True)
+
+    # Turning dance ON then stopping bridge stops dance cleanly
+    bridge.set_dance(True, sound=True)
+    bridge.stop()
+    assert bridge.dance_active is False
+    assert dev.dance_calls[-1] == (False, False)

@@ -58,6 +58,8 @@ class TelepresenceBridge:
         self._expression = Expression.NEUTRAL
         self._led_rainbow = False
         self._led_brightness = DEFAULT_LED_BRIGHTNESS
+        self._dance_active = False
+        self._dance_sound = True
         self._last_mouth_level = 0.0
         self._video_tx_count = 0
         self._privacy_video_tx_count = 0
@@ -120,6 +122,15 @@ class TelepresenceBridge:
         mode = LedMode.RAINBOW if self._led_rainbow else LedMode.OFF
         return self.device.set_led(mode, self._led_brightness)
 
+    @property
+    def dance_active(self) -> bool:
+        return self._dance_active
+
+    def set_dance(self, enabled: bool, sound: bool = True) -> bool:
+        self._dance_active = bool(enabled)
+        self._dance_sound = bool(sound)
+        return self.device.set_dance(self._dance_active, sound=self._dance_sound)
+
     def get_latest_camera_bgr(self) -> Optional[np.ndarray]:
         with self._frame_lock:
             return None if self._latest_cam_bgr is None else self._latest_cam_bgr.copy()
@@ -157,6 +168,9 @@ class TelepresenceBridge:
             self._thread.join(timeout=2.0)
             self._thread = None
         if self.device.connected:
+            if self._dance_active:
+                self._dance_active = False
+                self.device.set_dance(False, sound=False)
             if self._led_rainbow:
                 self._led_rainbow = False
                 self.device.set_led(LedMode.OFF, 0)

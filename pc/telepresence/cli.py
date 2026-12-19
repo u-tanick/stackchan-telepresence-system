@@ -180,12 +180,19 @@ def cmd_verify_stage1(args: argparse.Namespace) -> int:
                 p_path.write_bytes(sample_jpg)
                 print(f"      Saved privacy mosaic sample JPEG ({len(sample_jpg)} B) to {p_path}")
 
-        # Return cleanly to Face mode
+        # Return cleanly to Face mode + brief Dopagaki Dance smoke test (0.5s ON -> OFF)
         dev.set_mode(DisplayMode.FACE)
-        time.sleep(0.4)
+        time.sleep(0.25)
+        bridge.set_dance(True, sound=False)
+        time.sleep(0.5)
+        bridge.set_dance(False, sound=False)
+        time.sleep(0.45)
 
         # 7. Summary
-        print(f"[7/7] Summary: crc_errors={dev.crc_errors}, mode_events={len(mode_events)}, fw_logs={len(fw_logs)}")
+        print(
+            f"[7/7] Summary: crc_errors={dev.crc_errors}, mode_events={len(mode_events)}, "
+            f"dance=ON->OFF, fw_logs={len(fw_logs)}"
+        )
         if fw_logs:
             print("      FW logs captured:")
             for line in fw_logs[:10]:

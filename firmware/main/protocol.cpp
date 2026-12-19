@@ -347,6 +347,22 @@ void Protocol::dispatch_frame(std::uint8_t type, std::uint8_t flags, std::uint16
         state_->led_brightness.store(payload[1], std::memory_order_relaxed);
         break;
     }
+    case MsgType::DanceCtrl: {
+        if (len < 2) break;
+        const bool enable = (payload[0] != 0);
+        const bool sound = (payload[1] & 0x01u) != 0;
+        state_->dance_sound_enabled.store(sound, std::memory_order_relaxed);
+        if (enable) {
+            if (!state_->dance_active.load(std::memory_order_relaxed)) {
+                state_->dance_start_ms.store(now, std::memory_order_relaxed);
+            }
+            state_->dance_active.store(true, std::memory_order_release);
+        } else {
+            state_->dance_active.store(false, std::memory_order_release);
+        }
+        send_state();
+        break;
+    }
     default:
         break;
     }

@@ -91,6 +91,11 @@ struct SharedState {
     std::atomic<std::uint8_t> led_mode{static_cast<std::uint8_t>(LedMode::Off)};
     std::atomic<std::uint8_t> led_brightness{100};
 
+    // Dopagaki Dance Mode (138 BPM synchronized servo + disco display + LED + 8-bit speaker)
+    std::atomic<bool> dance_active{false};
+    std::atomic<bool> dance_sound_enabled{true};
+    std::atomic<std::uint32_t> dance_start_ms{0};
+
     // Incoming JPEG video frame from PC (protected by video_mutex)
     static constexpr std::uint8_t kVideoFlagPrivacy = 0x01;
     std::mutex video_mutex;

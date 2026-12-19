@@ -213,14 +213,45 @@ void servo_task_entry(void* arg)
     std::uint16_t last_pitch_raw = 0xFFFF;
     bool torque_on = false;
     std::uint32_t release_at_ms = 0;
+    bool prev_dance = false;
+
+    // 138 BPM (217ms per eighth-note) 16-beat (32-step) Dopagaki Dance choreography
+    // Well within configured Yaw [-75..+75] and Pitch [-10..+90] limits.
+    struct DancePose {
+        float yaw;
+        float pitch;
+    };
+    static constexpr std::array<DancePose, 32> kDanceChoreo = {{
+        // Bar 1: wide left-right swings (-45 <-> +45) + punchy beat head-nods (+5 <-> +32)
+        {-45.0f, 32.0f}, {-45.0f,  5.0f}, { 45.0f, 32.0f}, { 45.0f,  5.0f},
+        {-45.0f, 32.0f}, {-45.0f,  5.0f}, { 45.0f, 32.0f}, { 45.0f,  5.0f},
+        // Bar 2: double-time bounce + diagonal whips
+        {-50.0f, 40.0f}, {-25.0f, 12.0f}, { 50.0f, 10.0f}, { 25.0f, 38.0f},
+        {-35.0f, 45.0f}, {-15.0f, 10.0f}, { 35.0f,  5.0f}, {  0.0f, 35.0f},
+        // Bar 3: dramatic look-up head-bang (+5 <-> +55) with rhythmic yaw shimmy (+-30)
+        {-30.0f, 55.0f}, {-15.0f,  5.0f}, { 30.0f, 55.0f}, { 15.0f,  5.0f},
+        {-30.0f, 55.0f}, {-30.0f,  8.0f}, { 30.0f, 55.0f}, {  0.0f, 10.0f},
+        // Bar 4: full wide rave sweep (-55 -> 0 -> +55 -> 0) with fast nods (+10 <-> +38)
+        {-55.0f, 38.0f}, {-30.0f, 10.0f}, {  0.0f, 38.0f}, { 30.0f, 10.0f},
+        { 55.0f, 38.0f}, { 30.0f, 10.0f}, {  0.0f, 38.0f}, {  0.0f, 10.0f},
+    }};
+    constexpr std::uint32_t kDanceEighthMs = 217;
+    constexpr std::uint16_t kDanceSpeed = 720;
 
     TickType_t last_wake = xTaskGetTickCount();
     for (;;) {
         const std::uint32_t now = now_ms();
+        const bool dance_now = st->dance_active.load(std::memory_order_acquire);
 
-        // Auto-return to home failsafe if configured
+        // Return smoothly to Home (0, 0) as soon as dance turns OFF
+        if (prev_dance && !dance_now) {
+            st->clamp_and_set_servo_target(0.0f, 0.0f, 220, now);
+        }
+        prev_dance = dance_now;
+
+        // Auto-return to home failsafe if configured (paused while dancing)
         const std::uint16_t auto_home = st->auto_home_sec.load(std::memory_order_relaxed);
-        if (auto_home > 0) {
+        if (!dance_now && auto_home > 0) {
             const std::uint32_t last_cmd = st->last_servo_cmd_ms.load(std::memory_order_relaxed);
             const std::int16_t ty = st->target_yaw_x10.load(std::memory_order_relaxed);
             const std::int16_t tp = st->target_pitch_x10.load(std::memory_order_relaxed);
@@ -229,9 +260,22 @@ void servo_task_entry(void* arg)
             }
         }
 
-        // Compute clamped target degrees
-        float yaw_deg = static_cast<float>(st->target_yaw_x10.load(std::memory_order_relaxed)) * 0.1f;
-        float pitch_deg = static_cast<float>(st->target_pitch_x10.load(std::memory_order_relaxed)) * 0.1f;
+        // Compute clamped target degrees (dance choreography or PC target)
+        float yaw_deg = 0.0f;
+        float pitch_deg = 0.0f;
+        std::uint16_t speed = st->servo_speed.load(std::memory_order_relaxed);
+        if (dance_now) {
+            const std::uint32_t start_ms = st->dance_start_ms.load(std::memory_order_relaxed);
+            const std::uint32_t elapsed = (now >= start_ms) ? (now - start_ms) : 0u;
+            const std::size_t step = (elapsed / kDanceEighthMs) % kDanceChoreo.size();
+            yaw_deg = kDanceChoreo[step].yaw;
+            pitch_deg = kDanceChoreo[step].pitch;
+            speed = kDanceSpeed;
+        } else {
+            yaw_deg = static_cast<float>(st->target_yaw_x10.load(std::memory_order_relaxed)) * 0.1f;
+            pitch_deg = static_cast<float>(st->target_pitch_x10.load(std::memory_order_relaxed)) * 0.1f;
+        }
+
         const float y_min = static_cast<float>(st->yaw_min_deg.load(std::memory_order_relaxed));
         const float y_max = static_cast<float>(st->yaw_max_deg.load(std::memory_order_relaxed));
         const float p_min = static_cast<float>(st->pitch_min_deg.load(std::memory_order_relaxed));
@@ -249,8 +293,8 @@ void servo_task_entry(void* arg)
             continue;
         }
 
-        // Avoid power rail transient during confirmation beep
-        if (M5.Speaker.isPlaying()) {
+        // Avoid power rail transient during normal confirmation beep (bypass during dance chiptune)
+        if (!dance_now && M5.Speaker.isPlaying()) {
             vTaskDelayUntil(&last_wake, kLoopPeriodTicks);
             continue;
         }
@@ -259,7 +303,6 @@ void servo_task_entry(void* arg)
             deg_to_raw(yaw_deg, st->yaw_zero_raw.load(std::memory_order_relaxed));
         const std::uint16_t pitch_raw =
             deg_to_raw(pitch_deg, st->pitch_zero_raw.load(std::memory_order_relaxed));
-        const std::uint16_t speed = st->servo_speed.load(std::memory_order_relaxed);
 
         if (yaw_raw != last_yaw_raw || pitch_raw != last_pitch_raw) {
             if (!torque_on) {
@@ -283,8 +326,9 @@ void servo_task_entry(void* arg)
                 last_pitch_raw = pitch_raw;
             }
             release_at_ms = now + mv + kSettleMarginMs;
-        } else if (torque_on && static_cast<std::int32_t>(now - release_at_ms) >= 0) {
+        } else if (!dance_now && torque_on && static_cast<std::int32_t>(now - release_at_ms) >= 0) {
             // Release torque once settled to eliminate idle servo buzz near microphones
+            // (kept engaged during dance so choreography stays snappy)
             if (yaw_ok) bus.enable_torque(kYawId, false);
             if (pitch_ok) bus.enable_torque(kPitchId, false);
             torque_on = false;

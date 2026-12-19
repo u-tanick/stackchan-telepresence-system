@@ -35,6 +35,7 @@
 | `0x30` | `CAMERA_CTRL` | `enable:u8, fps_max:u8, quality:u8` | CoreS3 内蔵カメラ配信の有効/無効・上限FPS・JPEG品質（`10..95`, 大きいほど高画質）を制御。 |
 | `0x31` | `BEEP` | `freq_hz:u16, duration_ms:u16` | 確認音を鳴動。 |
 | `0x32` | `LED_CTRL` | `mode:u8, brightness:u8` | `M5_BASE` 背面 12-LED RGB バー（PY32 @ I2C `0x6F`）を制御。`mode`: `0`=消灯(`OFF`), `1`=レインボーアニメーション(`RAINBOW`)、`brightness`: `0..255`（既定 `100`）。`TakaoBase` では安全に無視。 |
+| `0x33` | `DANCE_CTRL` | `enabled:u8, flags:u8` | ドパガキダンスモード（138 BPM 同期：首振り振付・ネオンディスコ画面・ビート連動高速 LED ストロボ・8bit チップチューン）を制御。`enabled`: `0`=OFF（正面復帰＆消音＆LED復元）, `1`=ON、`flags`: `bit0`=スピーカー再生 ON/OFF（既定 `1`）。CoreS3 画面タップでも即時停止。 |
 
 ### 2.2 CoreS3 → PC
 

@@ -16,7 +16,7 @@ from telepresence.discord_bot import (
     build_status_embed,
     create_discord_bot,
     format_expression_label,
-    format_led_status_text,
+    format_extra_status_text,
     format_mode_label,
 )
 from telepresence.protocol import (
@@ -69,6 +69,8 @@ class DummyBridge:
         self.expression = expression
         self.led_rainbow = False
         self.led_toggle_calls: list[bool] = []
+        self.dance_active = False
+        self.dance_toggle_calls: list[tuple[bool, bool]] = []
         self.on_mode_changed = None
 
     @property
@@ -81,6 +83,11 @@ class DummyBridge:
     def set_led_rainbow(self, enabled: bool) -> bool:
         self.led_rainbow = bool(enabled)
         self.led_toggle_calls.append(self.led_rainbow)
+        return True
+
+    def set_dance(self, enabled: bool, sound: bool = True) -> bool:
+        self.dance_active = bool(enabled)
+        self.dance_toggle_calls.append((self.dance_active, sound))
         return True
 
 
@@ -283,18 +290,20 @@ def test_cores3_touch_mode_change_auto_syncs_discord_panel_and_prunes_missing():
     asyncio.run(_run())
 
 
-def test_discord_extra_view_led_rainbow_toggle_and_guards():
+def test_discord_extra_view_led_and_dance_toggles_and_guards():
     async def _run() -> None:
         bridge = DummyBridge(connected=True, mode=DisplayMode.FACE)
         extra = TelepresenceExtraView(
             bridge, allowed_channel_id=555, cooldown_sec=0.0
         )
         buttons = [c for c in extra.children if isinstance(c, discord.ui.Button)]
-        assert len(buttons) == 1
-        btn = buttons[0]
-        assert btn.row == 0
-        assert btn.label == "✨ キラキラ"
-        assert btn.style == discord.ButtonStyle.secondary
+        assert len(buttons) == 2
+        assert [b.row for b in buttons] == [0, 0]
+        btn_led, btn_dance = buttons
+        assert btn_led.label == "✨ キラキラ"
+        assert btn_led.style == discord.ButtonStyle.secondary
+        assert btn_dance.label == "🕺 ドパガキダンス"
+        assert btn_dance.style == discord.ButtonStyle.secondary
 
         # Channel guard rejects clicks from wrong channel
         rejected = {}
@@ -308,11 +317,13 @@ def test_discord_extra_view_led_rainbow_toggle_and_guards():
             user=SimpleNamespace(display_name="Mallory"),
             response=SimpleNamespace(send_message=_send_msg),
         )
-        await btn.callback(wrong_ch)
+        await btn_led.callback(wrong_ch)
         assert rejected["ephemeral"] is True
         assert bridge.led_toggle_calls == []
+        await btn_dance.callback(wrong_ch)
+        assert bridge.dance_toggle_calls == []
 
-        # Clicking in allowed channel toggles OFF -> ON (green) -> OFF (secondary)
+        # Clicking in allowed channel toggles LED and Dance independently
         edits: list[str] = []
 
         async def _edit_msg(*, content=None, view=None):
@@ -323,24 +334,38 @@ def test_discord_extra_view_led_rainbow_toggle_and_guards():
             user=SimpleNamespace(display_name="Alice"),
             response=SimpleNamespace(edit_message=_edit_msg),
         )
-        await btn.callback(ok_inter)
+        await btn_led.callback(ok_inter)
         assert bridge.led_rainbow is True
         assert bridge.led_toggle_calls == [True]
-        assert btn.label == "✨ キラキラ (ON)"
-        assert btn.style == discord.ButtonStyle.success
-        assert edits[-1] == format_led_status_text(True, "Alice")
+        assert btn_led.label == "✨ キラキラ (ON)"
+        assert btn_led.style == discord.ButtonStyle.success
+        assert edits[-1] == format_extra_status_text(True, False, "Alice")
 
-        await btn.callback(ok_inter)
+        await btn_dance.callback(ok_inter)
+        assert bridge.dance_active is True
+        assert bridge.dance_toggle_calls == [(True, True)]
+        assert btn_dance.label == "🕺 ドパガキダンス (ON)"
+        assert btn_dance.style == discord.ButtonStyle.success
+        assert edits[-1] == format_extra_status_text(True, True, "Alice")
+
+        await btn_dance.callback(ok_inter)
+        assert bridge.dance_active is False
+        assert bridge.dance_toggle_calls == [(True, True), (False, True)]
+        assert btn_dance.label == "🕺 ドパガキダンス"
+        assert btn_dance.style == discord.ButtonStyle.secondary
+        assert edits[-1] == format_extra_status_text(True, False, "Alice")
+
+        await btn_led.callback(ok_inter)
         assert bridge.led_rainbow is False
         assert bridge.led_toggle_calls == [True, False]
-        assert btn.label == "✨ キラキラ"
-        assert btn.style == discord.ButtonStyle.secondary
-        assert edits[-1] == format_led_status_text(False, "Alice")
+        assert btn_led.label == "✨ キラキラ"
+        assert btn_led.style == discord.ButtonStyle.secondary
+        assert edits[-1] == format_extra_status_text(False, False, "Alice")
 
         # Disconnected device does not toggle and reports 未接続
         bridge.device.connected = False
-        await btn.callback(ok_inter)
-        assert bridge.led_toggle_calls == [True, False]
+        await btn_dance.callback(ok_inter)
+        assert bridge.dance_toggle_calls == [(True, True), (False, True)]
         assert "未接続" in edits[-1]
 
     asyncio.run(_run())
