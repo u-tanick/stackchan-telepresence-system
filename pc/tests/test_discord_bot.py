@@ -115,14 +115,14 @@ def test_discord_view_has_6_expression_buttons_on_rows_3_and_4():
         row3_labels = [b.label for b in buttons if b.row == 3]
         row4_labels = [b.label for b in buttons if b.row == 4]
         assert row3_labels == ["🙂 通常", "😄 うれしい", "😮 おどろき"]
-        assert row4_labels == ["😠 おこり", "😢 かなしい", "🤔 ぎもん"]
+        assert row4_labels == ["😠 怒った", "😢 かなしい", "🤔 ぎもん"]
 
         # Clicking each of the 6 expression buttons updates bridge.expression and status embed
         expected_sequence = [
             ("🙂 通常", Expression.NEUTRAL, "通常"),
             ("😄 うれしい", Expression.HAPPY, "うれしい"),
             ("😮 おどろき", Expression.SURPRISED, "おどろき"),
-            ("😠 おこり", Expression.ANGRY, "おこり"),
+            ("😠 怒った", Expression.ANGRY, "怒った"),
             ("😢 かなしい", Expression.SAD, "かなしい"),
             ("🤔 ぎもん", Expression.DOUBT, "ぎもん"),
         ]

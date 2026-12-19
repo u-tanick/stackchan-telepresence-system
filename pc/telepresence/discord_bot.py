@@ -38,7 +38,7 @@ def format_expression_label(expr: Expression) -> str:
         Expression.SLEEPY: "😪 ねむい",
         Expression.SURPRISED: "😮 おどろき",
         Expression.SAD: "😢 かなしい",
-        Expression.ANGRY: "😠 おこり",
+        Expression.ANGRY: "😠 怒った",
         Expression.DOUBT: "🤔 ぎもん",
     }
     return labels.get(expr, f"🙂 {expr.name}")
@@ -263,9 +263,9 @@ class TelepresenceControlView(discord.ui.View):
         await self._set_expression(interaction, Expression.SURPRISED, "おどろき")
 
     # Row 4: Additional Expressions for Face mode
-    @discord.ui.button(label="😠 おこり", style=discord.ButtonStyle.secondary, row=4)
+    @discord.ui.button(label="😠 怒った", style=discord.ButtonStyle.secondary, row=4)
     async def btn_expr_angry(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await self._set_expression(interaction, Expression.ANGRY, "おこり")
+        await self._set_expression(interaction, Expression.ANGRY, "怒った")
 
     @discord.ui.button(label="😢 かなしい", style=discord.ButtonStyle.secondary, row=4)
     async def btn_expr_sad(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:

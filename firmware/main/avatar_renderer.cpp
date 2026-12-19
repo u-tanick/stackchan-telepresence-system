@@ -54,14 +54,45 @@ void AvatarRenderer::render(M5Canvas& canvas, std::uint32_t now_ms, float target
     const std::uint16_t bg = canvas.color565(0, 0, 0);
     const std::uint16_t fg = canvas.color565(255, 255, 255);
     const std::uint16_t blush = canvas.color565(255, 110, 140);
+    const std::uint16_t heart_col = canvas.color565(255, 100, 140);
+    const std::uint16_t surprise_col = canvas.color565(255, 220, 60);
     const std::uint16_t anger_col = canvas.color565(255, 95, 95);
     const std::uint16_t sad_col = canvas.color565(115, 190, 255);
     const std::uint16_t doubt_col = canvas.color565(130, 215, 255);
 
     canvas.fillScreen(bg);
 
-    // Per-expression Stack-chan ambient effects (top-right, clear of brows & status dot)
-    if (expr == Expression::Angry) {
+    // Per-expression Stack-chan ambient effects (top-right, clear of eyes/brows & status dot)
+    if (expr == Expression::Happy) {
+        // Cute pulsing vector heart mark in upper-right
+        const int hx = 278;
+        const int hy = 46;
+        const float r = 12.0f + 1.8f * breath_phase;
+        const int lobe_r = static_cast<int>(std::lround(r * 0.56f));
+        const int lobe_dx = static_cast<int>(std::lround(r * 0.52f));
+        const int lobe_dy = static_cast<int>(std::lround(r * 0.25f));
+        const int tang_dx = lobe_dx + static_cast<int>(std::lround(lobe_r * 0.72f));
+        const int tang_y = hy - lobe_dy + static_cast<int>(std::lround(lobe_r * 0.72f));
+        const int tip_y = hy + static_cast<int>(std::lround(r * 1.15f));
+        canvas.fillCircle(hx - lobe_dx, hy - lobe_dy, lobe_r, heart_col);
+        canvas.fillCircle(hx + lobe_dx, hy - lobe_dy, lobe_r, heart_col);
+        canvas.fillTriangle(hx - lobe_dx, hy - lobe_dy, hx + lobe_dx, hy - lobe_dy, hx, tip_y,
+                            heart_col);
+        canvas.fillTriangle(hx - tang_dx, tang_y, hx + tang_dx, tang_y, hx, tip_y, heart_col);
+    } else if (expr == Expression::Surprised) {
+        // Bold double exclamation mark (`!!`) in upper-right
+        const int bob = static_cast<int>(std::lround(breath_phase * 2.0f));
+        const int top_y = 28 + bob;
+        const int bot_y = 52 + bob;
+        const int dot_y = bot_y + 9;
+        for (int bx : {269, 287}) {
+            canvas.fillCircle(bx, top_y + 4, 4, surprise_col);
+            canvas.fillTriangle(bx - 4, top_y + 4, bx + 4, top_y + 4, bx - 2, bot_y, surprise_col);
+            canvas.fillTriangle(bx + 4, top_y + 4, bx + 2, bot_y, bx - 2, bot_y, surprise_col);
+            canvas.fillCircle(bx, bot_y, 2, surprise_col);
+            canvas.fillCircle(bx, dot_y, 4, surprise_col);
+        }
+    } else if (expr == Expression::Angry) {
         // Classic pulsing `#` anger mark (stackchan-idf style)
         const int cx = 278;
         const int cy = 48;
@@ -83,14 +114,23 @@ void AvatarRenderer::render(M5Canvas& canvas, std::uint32_t now_ms, float target
         canvas.fillRect(cx, top_y, 3, (h * 3) / 4, sad_col);
         canvas.fillRect(cx + 10, top_y, 3, h, sad_col);
     } else if (expr == Expression::Doubt) {
-        // Classic Stack-chan teardrop sweat mark (stackchan-idf style)
-        const int sx = 286;
-        const int sy = 96 + static_cast<int>(std::lround(breath_phase * 4.0f));
-        const int rr = static_cast<int>(std::lround(7.0f + 1.0f * breath_phase));
-        const int half_w = static_cast<int>(std::lround(0.866f * static_cast<float>(rr)));
-        canvas.fillCircle(sx, sy, rr, doubt_col);
-        canvas.fillTriangle(sx, sy - rr * 2, sx - half_w, sy - rr / 2, sx + half_w, sy - rr / 2,
+        // Clean vector question mark (`?`) in upper-right (no sweat drop)
+        const int bob = static_cast<int>(std::lround(breath_phase * 2.0f));
+        const int qx = 278;
+        const int top_cy = 39 + bob;
+        // Upper hook arc (outer r=11, inner r=6 -> 5px stroke, clockwise from 185 deg to 50 deg)
+        canvas.fillArc(qx, top_cy, 11, 6, 185.0f, 50.0f, doubt_col);
+        canvas.fillCircle(qx - 8, top_cy - 1, 2, doubt_col);
+        canvas.fillCircle(qx + 5, top_cy + 6, 2, doubt_col);
+        // Diagonal neck into vertical stem
+        canvas.fillTriangle(qx + 7, top_cy + 8, qx + 3, top_cy + 4, qx + 2, top_cy + 13,
                             doubt_col);
+        canvas.fillTriangle(qx + 3, top_cy + 4, qx + 2, top_cy + 13, qx - 2, top_cy + 9,
+                            doubt_col);
+        canvas.fillCircle(qx, top_cy + 11, 2, doubt_col);
+        canvas.fillRoundRect(qx - 2, top_cy + 11, 5, 7, 2, doubt_col);
+        // Dot
+        canvas.fillCircle(qx, top_cy + 25, 3, doubt_col);
     }
 
     const int gx = static_cast<int>(std::lround(smooth_gaze_x_ * 12.0f));
@@ -138,7 +178,7 @@ void AvatarRenderer::render(M5Canvas& canvas, std::uint32_t now_ms, float target
     draw_eye(lx, ey, /*is_screen_left=*/true);
     draw_eye(rx, ey, /*is_screen_left=*/false);
 
-    // Expressive eyebrows for Angry, Sad, and Doubt (classic Stack-chan tilted parallelograms)
+    // Expressive eyebrows for Angry and Sad (classic Stack-chan tilted parallelograms)
     auto draw_tilted_brow = [&](int cx, int cy, int w, int h, int dy_right_minus_left) {
         const int hw = w / 2;
         const int hh = h / 2;
@@ -159,10 +199,6 @@ void AvatarRenderer::render(M5Canvas& canvas, std::uint32_t now_ms, float target
         // Drooping sad brows (/ \)
         draw_tilted_brow(lx, ey - 24, 32, 4, -9);
         draw_tilted_brow(rx, ey - 24, 32, 4, +9);
-    } else if (expr == Expression::Doubt) {
-        // Asymmetric skeptical brows: left low & flat, right slightly raised & angled
-        draw_tilted_brow(lx, ey - 19, 30, 4, +2);
-        draw_tilted_brow(rx, ey - 26, 30, 4, -5);
     }
 
     // Optional soft cheeks for Happy expression
@@ -183,11 +219,11 @@ void AvatarRenderer::render(M5Canvas& canvas, std::uint32_t now_ms, float target
     int mw = min_w + static_cast<int>(std::lround((max_w - min_w) * (1.0f - smooth_mouth_ * 0.35f)));
     int mh = min_h + static_cast<int>(std::lround((max_h - min_h) * smooth_mouth_));
 
-    if (expr == Expression::Surprised && smooth_mouth_ < 0.3f) {
-        mw = 28;
-        mh = 28;
-        const int radius = std::min(mw, mh) / 2;
-        canvas.fillRoundRect(mx - mw / 2, my - mh / 2, mw, mh, radius, fg);
+    if (expr == Expression::Surprised) {
+        // Larger vertically elongated oval mouth, smoothly expanding with lip-sync
+        const int surp_rx = 16 + static_cast<int>(std::lround(8.0f * smooth_mouth_));
+        const int surp_ry = 26 + static_cast<int>(std::lround(10.0f * smooth_mouth_));
+        canvas.fillEllipse(mx, my + 8, surp_rx, surp_ry, fg);
     } else if (expr == Expression::Sad && smooth_mouth_ < 0.22f) {
         // Gentle downward-curving sad mouth when quiet (opens into lip-sync pill when speaking)
         canvas.fillEllipse(mx, my + 8, 24, 12, fg);
