@@ -4,6 +4,7 @@ import struct
 import pytest
 
 from telepresence.protocol import (
+    ACTIVE_EXPRESSIONS,
     BoardKind,
     DisplayMode,
     Expression,
@@ -142,3 +143,35 @@ def test_video_privacy_mode_protocol_roundtrip_and_cycle():
     # MODE_CHANGED decode for touch menu selection of VIDEO_PRIVACY
     mc = decode_mode_changed(struct.pack("<BB", 2, 0))
     assert mc == (DisplayMode.VIDEO_PRIVACY, 0)
+
+
+def test_all_expressions_lip_sync_encode_and_parse_roundtrip():
+    expected_ids = {
+        Expression.NEUTRAL: 0,
+        Expression.HAPPY: 1,
+        Expression.SLEEPY: 2,
+        Expression.SURPRISED: 3,
+        Expression.SAD: 4,
+        Expression.ANGRY: 5,
+        Expression.DOUBT: 6,
+    }
+    assert ACTIVE_EXPRESSIONS == (
+        Expression.NEUTRAL,
+        Expression.HAPPY,
+        Expression.SURPRISED,
+        Expression.ANGRY,
+        Expression.SAD,
+        Expression.DOUBT,
+    )
+
+    parser = FrameParser()
+    for seq, (expr, expected_id) in enumerate(expected_ids.items(), start=1):
+        assert int(expr) == expected_id
+        payload = payload_lip_sync(0.5, expr)
+        assert payload == bytes([128, expected_id])
+        raw = encode_frame(MsgType.LIP_SYNC, payload, seq=seq)
+        frames = parser.feed(raw)
+        assert len(frames) == 1
+        assert frames[0].msg_type == MsgType.LIP_SYNC
+        assert frames[0].payload == bytes([128, expected_id])
+    assert parser.crc_errors == 0

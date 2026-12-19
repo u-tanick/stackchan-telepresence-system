@@ -304,7 +304,11 @@ void Protocol::dispatch_frame(std::uint8_t type, std::uint8_t flags, std::uint16
     case MsgType::LipSync: {
         if (len < 2) break;
         state_->mouth_open_u8.store(payload[0], std::memory_order_relaxed);
-        state_->expression.store(payload[1], std::memory_order_relaxed);
+        const std::uint8_t expr =
+            (payload[1] <= static_cast<std::uint8_t>(Expression::Doubt))
+                ? payload[1]
+                : static_cast<std::uint8_t>(Expression::Neutral);
+        state_->expression.store(expr, std::memory_order_relaxed);
         state_->last_lip_sync_ms.store(now, std::memory_order_relaxed);
         break;
     }

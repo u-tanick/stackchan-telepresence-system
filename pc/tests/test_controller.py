@@ -10,7 +10,7 @@ import pytest
 
 from telepresence.audio_meter import LipSyncEnvelope
 from telepresence.controller import TelepresenceBridge
-from telepresence.protocol import DeviceState, DisplayMode, Expression
+from telepresence.protocol import ACTIVE_EXPRESSIONS, DeviceState, DisplayMode, Expression
 from telepresence.video_source import (
     CaptureRegion,
     TestCardSource,
@@ -276,3 +276,27 @@ def test_cores3_touch_mode_changed_switches_testcard_to_pixelated_with_privacy_f
     finally:
         bridge._running = False
         t.join(timeout=2.0)
+
+
+def test_bridge_sends_all_6_active_expressions_in_face_mode():
+    dev = FakeDevice()
+    audio = FakeAudio(0.6)
+    bridge = TelepresenceBridge(
+        device=dev,
+        audio_meter=audio,
+        video_source=TestCardSource(),
+        lip_sync_hz=50,
+    )
+    bridge.start(enable_camera=False)
+    try:
+        for expr in ACTIVE_EXPRESSIONS:
+            bridge.set_expression(expr)
+            assert bridge.expression == expr
+            before = len(dev.lip_sync_calls)
+            deadline = time.monotonic() + 0.3
+            while len(dev.lip_sync_calls) == before and time.monotonic() < deadline:
+                time.sleep(0.01)
+            sent_exprs = [e for _, e in dev.lip_sync_calls[before:]]
+            assert expr in sent_exprs
+    finally:
+        bridge.stop()

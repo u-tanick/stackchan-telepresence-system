@@ -64,7 +64,7 @@ cd stackchan-telepresence-system\pc
 | `V` | 映像ソース切替（`testcard` → `screen` → `webcam`） |
 | `R` | 画面キャプチャ領域（ROI）をドラッグ選択して保存 |
 | `T` | 擬似音声リップシンクテスト ON/OFF（OFF 時は PC 再生音量 WASAPI 連動） |
-| `E` | 顔モード表情切替（`NEUTRAL` / `HAPPY` / `SLEEPY` / `SURPRISED`） |
+| `E` | 顔モード表情切替（`NEUTRAL` → `HAPPY` → `SURPRISED` → `ANGRY` → `SAD` → `DOUBT` を循環） |
 | `P` | CoreS3 内蔵カメラのスナップショットを `captures/` に保存 |
 | `Q` / `Esc` | 終了 |
 

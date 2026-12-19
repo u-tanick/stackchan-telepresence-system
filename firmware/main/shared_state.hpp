@@ -29,6 +29,9 @@ enum class Expression : std::uint8_t {
     Happy = 1,
     Sleepy = 2,
     Surprised = 3,
+    Sad = 4,
+    Angry = 5,
+    Doubt = 6,
 };
 
 struct SharedState {

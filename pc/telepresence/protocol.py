@@ -60,6 +60,19 @@ class Expression(IntEnum):
     HAPPY = 1
     SLEEPY = 2
     SURPRISED = 3
+    SAD = 4
+    ANGRY = 5
+    DOUBT = 6
+
+
+ACTIVE_EXPRESSIONS: Tuple[Expression, ...] = (
+    Expression.NEUTRAL,
+    Expression.HAPPY,
+    Expression.SURPRISED,
+    Expression.ANGRY,
+    Expression.SAD,
+    Expression.DOUBT,
+)
 
 
 class ServoMoveMode(IntEnum):

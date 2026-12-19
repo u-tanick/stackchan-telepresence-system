@@ -16,7 +16,7 @@ from .audio_meter import SystemAudioMeter
 from .controller import TelepresenceBridge
 from .device import StackchanDevice, find_stackchan_port
 from .local_gui import run_local_gui
-from .protocol import DisplayMode, Expression
+from .protocol import ACTIVE_EXPRESSIONS, DisplayMode, Expression
 from .select_region import select_screen_region_interactive
 from .video_source import CaptureRegion, ScreenRegionSource, TestCardSource, VideoSource, WebcamSource
 from .virtual_cam import VirtualCameraOutput
@@ -137,14 +137,19 @@ def cmd_verify_stage1(args: argparse.Namespace) -> int:
             snap_path.write_bytes(bridge.get_latest_camera_jpeg())
             print(f"      Saved camera snapshot to {snap_path}")
 
-        # 4. Face mode lip-sync check
-        print("[4/7] Face mode + synthetic lip-sync check (2.0s)...")
+        # 4. Face mode lip-sync + all 6 expressions check
+        print("[4/7] Face mode + synthetic lip-sync + 6 expressions check...")
         dev.set_mode(DisplayMode.FACE)
-        bridge.set_expression(Expression.HAPPY)
-        time.sleep(1.0)
+        for expr in ACTIVE_EXPRESSIONS:
+            bridge.set_expression(expr)
+            time.sleep(0.45)
         bridge.set_expression(Expression.NEUTRAL)
-        time.sleep(1.0)
-        print(f"      Mode now: {dev.state.display_mode.name}, last_mouth={bridge.last_mouth_level:.2f}")
+        time.sleep(0.3)
+        print(
+            f"      Mode now: {dev.state.display_mode.name}, "
+            f"tested={','.join(e.name for e in ACTIVE_EXPRESSIONS)}, "
+            f"last_mouth={bridge.last_mouth_level:.2f}"
+        )
 
         # 5. Video mode (normal) JPEG streaming check
         print("[5/7] Video mode (normal) + TestCard JPEG streaming check (2.0s)...")

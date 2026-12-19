@@ -31,6 +31,19 @@ def format_mode_label(mode: DisplayMode, privacy_block_size: int = 10) -> str:
     return f"🧩 仮想カメラ映像モード（プライバシー保護 / {privacy_block_size}pxモザイク）"
 
 
+def format_expression_label(expr: Expression) -> str:
+    labels = {
+        Expression.NEUTRAL: "🙂 通常",
+        Expression.HAPPY: "😄 うれしい",
+        Expression.SLEEPY: "😪 ねむい",
+        Expression.SURPRISED: "😮 おどろき",
+        Expression.SAD: "😢 かなしい",
+        Expression.ANGRY: "😠 おこり",
+        Expression.DOUBT: "🤔 ぎもん",
+    }
+    return labels.get(expr, f"🙂 {expr.name}")
+
+
 def build_status_embed(
     bridge: TelepresenceBridge, step_idx: int, last_actor: Optional[str] = None
 ) -> discord.Embed:
@@ -39,11 +52,12 @@ def build_status_embed(
     color = discord.Color.green() if connected else discord.Color.red()
     block_size = getattr(bridge, "privacy_block_size", 10)
     mode_label = format_mode_label(st.display_mode, block_size)
+    expr_label = format_expression_label(getattr(bridge, "expression", Expression.NEUTRAL))
     step_label = STEP_PRESETS[step_idx][0]
 
     embed = discord.Embed(
         title="🤖 ｽﾀｯｸﾁｬﾝ テレプレゼンス操作パネル",
-        description="下のボタンで現地のｽﾀｯｸﾁｬﾝの向き（視線）や表示モードを遠隔操作できます。",
+        description="下のボタンで現地のｽﾀｯｸﾁｬﾝの向き（視線）・表示モード・表情を遠隔操作できます。",
         color=color,
     )
     embed.add_field(
@@ -58,6 +72,7 @@ def build_status_embed(
         inline=False,
     )
     embed.add_field(name="移動幅", value=step_label, inline=True)
+    embed.add_field(name="現在の表情", value=expr_label, inline=True)
     embed.add_field(
         name="カメラ配信",
         value=f"{'🟢 ON' if st.camera_enabled else '⚪ OFF'} ({bridge.cam_fps:.1f} fps)",
@@ -219,44 +234,46 @@ class TelepresenceControlView(discord.ui.View):
             view=self,
         )
 
-    # Row 3: Quick Expressions for Face mode
-    @discord.ui.button(label="🙂 通常", style=discord.ButtonStyle.secondary, row=3)
-    async def btn_expr_neutral(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+    async def _set_expression(
+        self, interaction: discord.Interaction, expr: Expression, label: str
+    ) -> None:
         if not await self._guard(interaction):
             return
-        self.bridge.set_expression(Expression.NEUTRAL)
+        self.bridge.set_expression(expr)
         await interaction.response.edit_message(
             embed=build_status_embed(
-                self.bridge, self.step_idx, f"{interaction.user.display_name}: 表情=通常"
+                self.bridge, self.step_idx, f"{interaction.user.display_name}: 表情={label}"
             ),
             view=self,
         )
 
+    # Row 3: Quick Expressions for Face mode (3 buttons/row for mobile clarity)
+    @discord.ui.button(label="🙂 通常", style=discord.ButtonStyle.secondary, row=3)
+    async def btn_expr_neutral(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._set_expression(interaction, Expression.NEUTRAL, "通常")
+
     @discord.ui.button(label="😄 うれしい", style=discord.ButtonStyle.secondary, row=3)
     async def btn_expr_happy(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        if not await self._guard(interaction):
-            return
-        self.bridge.set_expression(Expression.HAPPY)
-        await interaction.response.edit_message(
-            embed=build_status_embed(
-                self.bridge, self.step_idx, f"{interaction.user.display_name}: 表情=うれしい"
-            ),
-            view=self,
-        )
+        await self._set_expression(interaction, Expression.HAPPY, "うれしい")
 
     @discord.ui.button(label="😮 おどろき", style=discord.ButtonStyle.secondary, row=3)
     async def btn_expr_surprised(
         self, interaction: discord.Interaction, _: discord.ui.Button
     ) -> None:
-        if not await self._guard(interaction):
-            return
-        self.bridge.set_expression(Expression.SURPRISED)
-        await interaction.response.edit_message(
-            embed=build_status_embed(
-                self.bridge, self.step_idx, f"{interaction.user.display_name}: 表情=おどろき"
-            ),
-            view=self,
-        )
+        await self._set_expression(interaction, Expression.SURPRISED, "おどろき")
+
+    # Row 4: Additional Expressions for Face mode
+    @discord.ui.button(label="😠 おこり", style=discord.ButtonStyle.secondary, row=4)
+    async def btn_expr_angry(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._set_expression(interaction, Expression.ANGRY, "おこり")
+
+    @discord.ui.button(label="😢 かなしい", style=discord.ButtonStyle.secondary, row=4)
+    async def btn_expr_sad(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._set_expression(interaction, Expression.SAD, "かなしい")
+
+    @discord.ui.button(label="🤔 ぎもん", style=discord.ButtonStyle.secondary, row=4)
+    async def btn_expr_doubt(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._set_expression(interaction, Expression.DOUBT, "ぎもん")
 
 
 def create_discord_bot(

@@ -98,6 +98,10 @@ class TelepresenceBridge:
             except Exception:
                 pass
 
+    @property
+    def expression(self) -> Expression:
+        return self._expression
+
     def set_expression(self, expr: Expression) -> None:
         self._expression = expr
 

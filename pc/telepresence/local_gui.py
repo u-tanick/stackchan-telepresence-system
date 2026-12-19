@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from .controller import TelepresenceBridge
-from .protocol import DisplayMode, Expression, next_display_mode
+from .protocol import ACTIVE_EXPRESSIONS, DisplayMode, Expression, next_display_mode
 from .select_region import select_screen_region_interactive
 from .video_source import CaptureRegion, ScreenRegionSource, TestCardSource, WebcamSource
 
@@ -39,8 +39,10 @@ def run_local_gui(
     if bridge.video_source.name in source_modes:
         cur_src_idx = source_modes.index(bridge.video_source.name)
 
-    expr_list = [Expression.NEUTRAL, Expression.HAPPY, Expression.SLEEPY, Expression.SURPRISED]
+    expr_list = list(ACTIVE_EXPRESSIONS)
     expr_idx = 0
+    if bridge.expression in expr_list:
+        expr_idx = expr_list.index(bridge.expression)
 
     def switch_video_source(name: str) -> None:
         if name == "testcard":
@@ -89,21 +91,21 @@ def run_local_gui(
             )
 
             line1 = (
-                f"{conn_str} | Board:{st.board_kind.name} | Mode:{mode_str} | "
-                f"Cam:{bridge.cam_fps:4.1f}fps | {vcam_str}"
+                f"{conn_str} | {st.board_kind.name} | Mode:{mode_str} | "
+                f"Expr:{bridge.expression.name} | {vcam_str}"
             )
             line2 = (
-                f"Yaw:{st.yaw_deg:+5.1f} [{st.yaw_min_deg}..{st.yaw_max_deg}]  "
-                f"Pitch:{st.pitch_deg:+5.1f} [{st.pitch_min_deg}..{st.pitch_max_deg}] | "
-                f"Audio:{audio_mode}({bridge.last_mouth_level:.2f}) | VidSrc:{bridge.video_source.name}"
+                f"Yaw:{st.yaw_deg:+5.1f} Pitch:{st.pitch_deg:+5.1f} | "
+                f"Cam:{bridge.cam_fps:4.1f}fps | Audio:{audio_mode}({bridge.last_mouth_level:.2f}) | "
+                f"Src:{bridge.video_source.name}"
             )
             line3 = (
                 "Keys: Arrows/WASD=Move  H=Home  M=Mode  V=VidSrc  R=ROI  "
                 "T=AudioTest  E=Expr  P=Snap  Q=Quit"
             )
 
-            cv2.putText(hud, line1, (10, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (120, 230, 170), 1, cv2.LINE_AA)
-            cv2.putText(hud, line2, (10, 56), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (220, 230, 245), 1, cv2.LINE_AA)
+            cv2.putText(hud, line1, (10, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (120, 230, 170), 1, cv2.LINE_AA)
+            cv2.putText(hud, line2, (10, 56), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (220, 230, 245), 1, cv2.LINE_AA)
             cv2.putText(hud, line3, (10, 88), cv2.FONT_HERSHEY_SIMPLEX, 0.43, (160, 180, 210), 1, cv2.LINE_AA)
 
             combined = np.vstack([frame, hud])
