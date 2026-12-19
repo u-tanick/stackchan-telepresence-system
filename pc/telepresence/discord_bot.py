@@ -12,15 +12,12 @@ from discord import app_commands
 from discord.ext import commands
 
 from .controller import TelepresenceBridge
-from .protocol import DisplayMode, Expression, next_display_mode
+from .protocol import DisplayMode, Expression
 
 logger = logging.getLogger(__name__)
 
-STEP_PRESETS = [
-    ("小 (6°)", 6.0, 5.0),
-    ("中 (12°)", 12.0, 8.0),
-    ("大 (22°)", 22.0, 14.0),
-]
+DEFAULT_YAW_STEP_DEG = 12.0
+DEFAULT_PITCH_STEP_DEG = 8.0
 
 
 def format_mode_label(mode: DisplayMode, privacy_block_size: int = 10) -> str:
@@ -45,7 +42,7 @@ def format_expression_label(expr: Expression) -> str:
 
 
 def build_status_embed(
-    bridge: TelepresenceBridge, step_idx: int, last_actor: Optional[str] = None
+    bridge: TelepresenceBridge, last_actor: Optional[str] = None
 ) -> discord.Embed:
     st = bridge.state
     connected = bridge.device.connected
@@ -53,7 +50,6 @@ def build_status_embed(
     block_size = getattr(bridge, "privacy_block_size", 10)
     mode_label = format_mode_label(st.display_mode, block_size)
     expr_label = format_expression_label(getattr(bridge, "expression", Expression.NEUTRAL))
-    step_label = STEP_PRESETS[step_idx][0]
 
     embed = discord.Embed(
         title="🤖 ｽﾀｯｸﾁｬﾝ テレプレゼンス操作パネル",
@@ -71,7 +67,6 @@ def build_status_embed(
         value=f"`{st.yaw_deg:+.1f}°` / `{st.pitch_deg:+.1f}°`\n(範囲: Yaw `{st.yaw_min_deg}..{st.yaw_max_deg}°`, Pitch `{st.pitch_min_deg}..{st.pitch_max_deg}°`)",
         inline=False,
     )
-    embed.add_field(name="移動幅", value=step_label, inline=True)
     embed.add_field(name="現在の表情", value=expr_label, inline=True)
     embed.add_field(
         name="カメラ配信",
@@ -98,8 +93,27 @@ class TelepresenceControlView(discord.ui.View):
         self.allowed_channel_id = allowed_channel_id
         self.allowed_role_id = allowed_role_id
         self.cooldown_sec = cooldown_sec
-        self.step_idx = 1  # default: medium (12 deg)
         self._last_action_ts = 0.0
+        self._sync_mode_button_styles()
+
+    def _sync_mode_button_styles(self) -> None:
+        """Highlight the active display mode button in green (success)."""
+        cur = self.bridge.state.display_mode
+        self.btn_mode_face.style = (
+            discord.ButtonStyle.success
+            if cur == DisplayMode.FACE
+            else discord.ButtonStyle.secondary
+        )
+        self.btn_mode_video.style = (
+            discord.ButtonStyle.success
+            if cur == DisplayMode.VIDEO
+            else discord.ButtonStyle.secondary
+        )
+        self.btn_mode_privacy.style = (
+            discord.ButtonStyle.success
+            if cur == DisplayMode.VIDEO_PRIVACY
+            else discord.ButtonStyle.secondary
+        )
 
     async def _guard(self, interaction: discord.Interaction) -> bool:
         if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
@@ -120,29 +134,64 @@ class TelepresenceControlView(discord.ui.View):
             return False
         self._last_action_ts = now
         if not self.bridge.device.connected:
+            self._sync_mode_button_styles()
             await interaction.response.edit_message(
                 embed=build_status_embed(
-                    self.bridge, self.step_idx, f"{interaction.user.display_name} (未接続)"
+                    self.bridge, f"{interaction.user.display_name} (未接続)"
                 ),
                 view=self,
             )
             return False
         return True
 
-    async def _move(self, interaction: discord.Interaction, yaw_sign: int, pitch_sign: int, label: str) -> None:
+    async def _move(
+        self, interaction: discord.Interaction, yaw_sign: int, pitch_sign: int, label: str
+    ) -> None:
         if not await self._guard(interaction):
             return
-        _, yaw_step, pitch_step = STEP_PRESETS[self.step_idx]
-        self.bridge.device.move_relative(yaw_sign * yaw_step, pitch_sign * pitch_step)
+        self.bridge.device.move_relative(
+            yaw_sign * DEFAULT_YAW_STEP_DEG, pitch_sign * DEFAULT_PITCH_STEP_DEG
+        )
         await asyncio.sleep(0.08)
+        self._sync_mode_button_styles()
         await interaction.response.edit_message(
             embed=build_status_embed(
-                self.bridge, self.step_idx, f"{interaction.user.display_name}: {label}"
+                self.bridge, f"{interaction.user.display_name}: {label}"
             ),
             view=self,
         )
 
-    # Row 0: Up-Left, Up, Up-Right, Home
+    async def _set_mode(
+        self, interaction: discord.Interaction, mode: DisplayMode, label: str
+    ) -> None:
+        if not await self._guard(interaction):
+            return
+        self.bridge.device.set_mode(mode)
+        await asyncio.sleep(0.08)
+        self._sync_mode_button_styles()
+        await interaction.response.edit_message(
+            embed=build_status_embed(
+                self.bridge,
+                f"{interaction.user.display_name}: モード={label}",
+            ),
+            view=self,
+        )
+
+    async def _set_expression(
+        self, interaction: discord.Interaction, expr: Expression, label: str
+    ) -> None:
+        if not await self._guard(interaction):
+            return
+        self.bridge.set_expression(expr)
+        self._sync_mode_button_styles()
+        await interaction.response.edit_message(
+            embed=build_status_embed(
+                self.bridge, f"{interaction.user.display_name}: 表情={label}"
+            ),
+            view=self,
+        )
+
+    # Row 0: Up-Left, Up, Up-Right, Face Mode
     @discord.ui.button(label="↖", style=discord.ButtonStyle.secondary, row=0)
     async def btn_up_left(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._move(interaction, -1, +1, "左上")
@@ -155,33 +204,25 @@ class TelepresenceControlView(discord.ui.View):
     async def btn_up_right(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._move(interaction, +1, +1, "右上")
 
-    @discord.ui.button(label="🎯 正面", style=discord.ButtonStyle.success, row=0)
+    @discord.ui.button(label="😊 顔", style=discord.ButtonStyle.secondary, row=0)
+    async def btn_mode_face(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._set_mode(interaction, DisplayMode.FACE, "顔")
+
+    # Row 1: Left, Home, Right, Video Mode
+    @discord.ui.button(label="⬅️ 左", style=discord.ButtonStyle.primary, row=1)
+    async def btn_left(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._move(interaction, -1, 0, "左")
+
+    @discord.ui.button(label="🎯 正面", style=discord.ButtonStyle.secondary, row=1)
     async def btn_home(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         if not await self._guard(interaction):
             return
         self.bridge.device.go_home()
         await asyncio.sleep(0.08)
+        self._sync_mode_button_styles()
         await interaction.response.edit_message(
             embed=build_status_embed(
-                self.bridge, self.step_idx, f"{interaction.user.display_name}: 正面へ戻る"
-            ),
-            view=self,
-        )
-
-    # Row 1: Left, Refresh, Right, Mode Toggle
-    @discord.ui.button(label="⬅️ 左", style=discord.ButtonStyle.primary, row=1)
-    async def btn_left(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await self._move(interaction, -1, 0, "左")
-
-    @discord.ui.button(label="🔄 更新", style=discord.ButtonStyle.secondary, row=1)
-    async def btn_refresh(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        if not await self._guard(interaction):
-            return
-        self.bridge.device.send_hello()
-        await asyncio.sleep(0.08)
-        await interaction.response.edit_message(
-            embed=build_status_embed(
-                self.bridge, self.step_idx, f"{interaction.user.display_name}: 状態更新"
+                self.bridge, f"{interaction.user.display_name}: 正面へ戻る"
             ),
             view=self,
         )
@@ -190,24 +231,11 @@ class TelepresenceControlView(discord.ui.View):
     async def btn_right(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._move(interaction, +1, 0, "右")
 
-    @discord.ui.button(label="🖼️ モード切替", style=discord.ButtonStyle.secondary, row=1)
-    async def btn_mode(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        if not await self._guard(interaction):
-            return
-        cur = self.bridge.state.display_mode
-        nxt = next_display_mode(cur)
-        self.bridge.device.set_mode(nxt)
-        await asyncio.sleep(0.08)
-        await interaction.response.edit_message(
-            embed=build_status_embed(
-                self.bridge,
-                self.step_idx,
-                f"{interaction.user.display_name}: モード切替 -> {nxt.name}",
-            ),
-            view=self,
-        )
+    @discord.ui.button(label="🎥 映像", style=discord.ButtonStyle.secondary, row=1)
+    async def btn_mode_video(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._set_mode(interaction, DisplayMode.VIDEO, "映像")
 
-    # Row 2: Down-Left, Down, Down-Right, Step Size
+    # Row 2: Down-Left, Down, Down-Right, Privacy Mode
     @discord.ui.button(label="↙", style=discord.ButtonStyle.secondary, row=2)
     async def btn_down_left(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._move(interaction, -1, -1, "左下")
@@ -220,34 +248,13 @@ class TelepresenceControlView(discord.ui.View):
     async def btn_down_right(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._move(interaction, +1, -1, "右下")
 
-    @discord.ui.button(label="📐 移動幅", style=discord.ButtonStyle.secondary, row=2)
-    async def btn_step(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        if not await self._guard(interaction):
-            return
-        self.step_idx = (self.step_idx + 1) % len(STEP_PRESETS)
-        await interaction.response.edit_message(
-            embed=build_status_embed(
-                self.bridge,
-                self.step_idx,
-                f"{interaction.user.display_name}: 移動幅 {STEP_PRESETS[self.step_idx][0]}",
-            ),
-            view=self,
-        )
-
-    async def _set_expression(
-        self, interaction: discord.Interaction, expr: Expression, label: str
+    @discord.ui.button(label="🟦 プライバシー", style=discord.ButtonStyle.secondary, row=2)
+    async def btn_mode_privacy(
+        self, interaction: discord.Interaction, _: discord.ui.Button
     ) -> None:
-        if not await self._guard(interaction):
-            return
-        self.bridge.set_expression(expr)
-        await interaction.response.edit_message(
-            embed=build_status_embed(
-                self.bridge, self.step_idx, f"{interaction.user.display_name}: 表情={label}"
-            ),
-            view=self,
-        )
+        await self._set_mode(interaction, DisplayMode.VIDEO_PRIVACY, "プライバシー")
 
-    # Row 3: Quick Expressions for Face mode (3 buttons/row for mobile clarity)
+    # Row 3: Expressions (1/2)
     @discord.ui.button(label="🙂 通常", style=discord.ButtonStyle.secondary, row=3)
     async def btn_expr_neutral(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._set_expression(interaction, Expression.NEUTRAL, "通常")
@@ -262,7 +269,7 @@ class TelepresenceControlView(discord.ui.View):
     ) -> None:
         await self._set_expression(interaction, Expression.SURPRISED, "おどろき")
 
-    # Row 4: Additional Expressions for Face mode
+    # Row 4: Expressions (2/2) + Refresh
     @discord.ui.button(label="😠 怒った", style=discord.ButtonStyle.secondary, row=4)
     async def btn_expr_angry(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._set_expression(interaction, Expression.ANGRY, "怒った")
@@ -274,6 +281,20 @@ class TelepresenceControlView(discord.ui.View):
     @discord.ui.button(label="🤔 ぎもん", style=discord.ButtonStyle.secondary, row=4)
     async def btn_expr_doubt(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._set_expression(interaction, Expression.DOUBT, "ぎもん")
+
+    @discord.ui.button(label="🔄 更新", style=discord.ButtonStyle.secondary, row=4)
+    async def btn_refresh(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        if not await self._guard(interaction):
+            return
+        self.bridge.device.send_hello()
+        await asyncio.sleep(0.08)
+        self._sync_mode_button_styles()
+        await interaction.response.edit_message(
+            embed=build_status_embed(
+                self.bridge, f"{interaction.user.display_name}: 状態更新"
+            ),
+            view=self,
+        )
 
 
 def create_discord_bot(
@@ -304,7 +325,7 @@ def create_discord_bot(
             bridge, allowed_channel_id=allowed_channel_id, allowed_role_id=allowed_role_id
         )
         await interaction.response.send_message(
-            embed=build_status_embed(bridge, view.step_idx), view=view
+            embed=build_status_embed(bridge), view=view
         )
 
     @bot.command(name="stackchan")
@@ -314,6 +335,6 @@ def create_discord_bot(
         view = TelepresenceControlView(
             bridge, allowed_channel_id=allowed_channel_id, allowed_role_id=allowed_role_id
         )
-        await ctx.send(embed=build_status_embed(bridge, view.step_idx), view=view)
+        await ctx.send(embed=build_status_embed(bridge), view=view)
 
     return bot
