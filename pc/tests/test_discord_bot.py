@@ -128,9 +128,9 @@ def test_discord_view_18_button_layout_dedicated_modes_and_6_expressions():
         assert all(count <= 5 for count in row_counts.values())
 
         rows = {r: [b.label for b in buttons if b.row == r] for r in range(5)}
-        assert rows[0] == ["↖", "⬆️ 上", "↗", "😊 顔"]
-        assert rows[1] == ["⬅️ 左", "🎯 正面", "➡️ 右", "🎥 映像"]
-        assert rows[2] == ["↙", "⬇️ 下", "↘", "🟦 プライバシー"]
+        assert rows[0] == ["↖", "⬆️ 上", "↗", "表示モード：ｽﾀｯｸﾁｬﾝの顔"]
+        assert rows[1] == ["⬅️ 左", "正面", "➡️ 右", "表示モード：カメラ映像（そのまま）"]
+        assert rows[2] == ["↙", "⬇️ 下", "↘", "表示モード：カメラ映像（プライバシー保護）"]
         assert rows[3] == ["🙂 通常", "😄 うれしい", "😮 おどろき"]
         assert rows[4] == ["😠 怒った", "😢 かなしい", "🤔 ぎもん"]
         all_labels = {b.label for b in buttons}
@@ -140,9 +140,9 @@ def test_discord_view_18_button_layout_dedicated_modes_and_6_expressions():
         by_label = {b.label: b for b in buttons}
 
         # Initial active-mode highlight: FACE is green (success), others secondary
-        assert by_label["😊 顔"].style == discord.ButtonStyle.success
-        assert by_label["🎥 映像"].style == discord.ButtonStyle.secondary
-        assert by_label["🟦 プライバシー"].style == discord.ButtonStyle.secondary
+        assert by_label["表示モード：ｽﾀｯｸﾁｬﾝの顔"].style == discord.ButtonStyle.success
+        assert by_label["表示モード：カメラ映像（そのまま）"].style == discord.ButtonStyle.secondary
+        assert by_label["表示モード：カメラ映像（プライバシー保護）"].style == discord.ButtonStyle.secondary
 
         def _make_interaction(user_name: str, captured: dict):
             async def _edit_message(*, embed=None, view=None):
@@ -163,9 +163,9 @@ def test_discord_view_18_button_layout_dedicated_modes_and_6_expressions():
 
         # Clicking each of the 3 dedicated mode buttons switches mode and updates green highlight
         mode_sequence = [
-            ("🎥 映像", DisplayMode.VIDEO, "映像"),
-            ("🟦 プライバシー", DisplayMode.VIDEO_PRIVACY, "プライバシー"),
-            ("😊 顔", DisplayMode.FACE, "顔"),
+            ("表示モード：カメラ映像（そのまま）", DisplayMode.VIDEO, "映像"),
+            ("表示モード：カメラ映像（プライバシー保護）", DisplayMode.VIDEO_PRIVACY, "プライバシー"),
+            ("表示モード：ｽﾀｯｸﾁｬﾝの顔", DisplayMode.FACE, "顔"),
         ]
         for label, expected_mode, short_name in mode_sequence:
             captured = {}

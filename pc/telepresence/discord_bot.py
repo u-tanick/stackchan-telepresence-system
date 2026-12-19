@@ -212,7 +212,7 @@ class TelepresenceControlView(discord.ui.View):
     async def btn_up_right(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._move(interaction, +1, +1, "右上")
 
-    @discord.ui.button(label="😊 顔", style=discord.ButtonStyle.secondary, row=0)
+    @discord.ui.button(label="表示モード：ｽﾀｯｸﾁｬﾝの顔", style=discord.ButtonStyle.secondary, row=0)
     async def btn_mode_face(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._set_mode(interaction, DisplayMode.FACE, "顔")
 
@@ -221,7 +221,7 @@ class TelepresenceControlView(discord.ui.View):
     async def btn_left(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._move(interaction, -1, 0, "左")
 
-    @discord.ui.button(label="🎯 正面", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="正面", style=discord.ButtonStyle.secondary, row=1)
     async def btn_home(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         if not await self._guard(interaction):
             return
@@ -239,7 +239,7 @@ class TelepresenceControlView(discord.ui.View):
     async def btn_right(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._move(interaction, +1, 0, "右")
 
-    @discord.ui.button(label="🎥 映像", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="表示モード：カメラ映像（そのまま）", style=discord.ButtonStyle.secondary, row=1)
     async def btn_mode_video(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._set_mode(interaction, DisplayMode.VIDEO, "映像")
 
@@ -256,7 +256,7 @@ class TelepresenceControlView(discord.ui.View):
     async def btn_down_right(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._move(interaction, +1, -1, "右下")
 
-    @discord.ui.button(label="🟦 プライバシー", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(label="表示モード：カメラ映像（プライバシー保護）", style=discord.ButtonStyle.secondary, row=2)
     async def btn_mode_privacy(
         self, interaction: discord.Interaction, _: discord.ui.Button
     ) -> None:
