@@ -28,6 +28,14 @@ def format_mode_label(mode: DisplayMode, privacy_block_size: int = 10) -> str:
     return f"🧩 仮想カメラ映像モード（プライバシー保護 / {privacy_block_size}pxモザイク）"
 
 
+def format_mode_short_label(mode: DisplayMode) -> str:
+    if mode == DisplayMode.FACE:
+        return "顔"
+    if mode == DisplayMode.VIDEO:
+        return "映像"
+    return "プライバシー"
+
+
 def format_expression_label(expr: Expression) -> str:
     labels = {
         Expression.NEUTRAL: "🙂 通常",
@@ -269,7 +277,7 @@ class TelepresenceControlView(discord.ui.View):
     ) -> None:
         await self._set_expression(interaction, Expression.SURPRISED, "おどろき")
 
-    # Row 4: Expressions (2/2) + Refresh
+    # Row 4: Expressions (2/2)
     @discord.ui.button(label="😠 怒った", style=discord.ButtonStyle.secondary, row=4)
     async def btn_expr_angry(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._set_expression(interaction, Expression.ANGRY, "怒った")
@@ -282,19 +290,72 @@ class TelepresenceControlView(discord.ui.View):
     async def btn_expr_doubt(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._set_expression(interaction, Expression.DOUBT, "ぎもん")
 
-    @discord.ui.button(label="🔄 更新", style=discord.ButtonStyle.secondary, row=4)
-    async def btn_refresh(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        if not await self._guard(interaction):
+
+class PanelSyncManager:
+    """Tracks active /stackchan panel messages and auto-syncs them when CoreS3 changes mode."""
+
+    def __init__(
+        self,
+        bridge: TelepresenceBridge,
+        loop: Optional[asyncio.AbstractEventLoop] = None,
+    ) -> None:
+        self.bridge = bridge
+        self._loop: Optional[asyncio.AbstractEventLoop] = loop
+        # Latest panel (message, view) per channel_id
+        self._panels: dict[int, tuple[discord.Message, TelepresenceControlView]] = {}
+
+    def set_loop(self, loop: Optional[asyncio.AbstractEventLoop]) -> None:
+        self._loop = loop
+
+    def register(self, message: discord.Message, view: TelepresenceControlView) -> None:
+        channel_id = getattr(message, "channel_id", None)
+        if channel_id is None:
+            ch = getattr(message, "channel", None)
+            channel_id = getattr(ch, "id", None)
+        if channel_id is None:
+            channel_id = id(message)
+        self._panels[int(channel_id)] = (message, view)
+
+    @property
+    def tracked_count(self) -> int:
+        return len(self._panels)
+
+    async def sync_panels(self, mode: DisplayMode, source: int = 0) -> None:
+        if not self._panels:
             return
-        self.bridge.device.send_hello()
-        await asyncio.sleep(0.08)
-        self._sync_mode_button_styles()
-        await interaction.response.edit_message(
-            embed=build_status_embed(
-                self.bridge, f"{interaction.user.display_name}: 状態更新"
-            ),
-            view=self,
+        actor = (
+            f"CoreS3 タッチ切替 -> {format_mode_short_label(mode)}"
+            if source == 0
+            else f"PC 切替 -> {format_mode_short_label(mode)}"
         )
+        for ch_id, (msg, view) in list(self._panels.items()):
+            try:
+                view._sync_mode_button_styles()
+                embed = build_status_embed(self.bridge, last_actor=actor)
+                await msg.edit(embed=embed, view=view)
+            except (discord.NotFound, discord.Forbidden) as exc:
+                logger.debug("Removing unreachable Discord panel in channel %s: %s", ch_id, exc)
+                if self._panels.get(ch_id, (None, None))[0] is msg:
+                    self._panels.pop(ch_id, None)
+            except discord.HTTPException as exc:
+                logger.warning("Failed to auto-sync Discord panel in channel %s: %s", ch_id, exc)
+            except Exception as exc:
+                logger.warning("Unexpected error syncing Discord panel in channel %s: %s", ch_id, exc)
+
+    def schedule_mode_sync(self, mode: DisplayMode, source: int) -> Optional[asyncio.Future]:
+        """Thread-safe callback invoked from bridge RX thread on CoreS3 mode changes."""
+        if source != 0:
+            # Discord/PC-originated switches already edit the panel in their interaction handler.
+            return None
+        loop = self._loop
+        if loop is None or loop.is_closed() or not loop.is_running():
+            logger.debug("Discord event loop not running; skipping panel auto-sync")
+            return None
+        try:
+            return asyncio.run_coroutine_threadsafe(self.sync_panels(mode, source), loop)
+        except Exception as exc:
+            logger.warning("Could not schedule Discord panel auto-sync: %s", exc)
+            return None
 
 
 def create_discord_bot(
@@ -305,9 +366,31 @@ def create_discord_bot(
     intents = discord.Intents.default()
     intents.message_content = True
     bot = commands.Bot(command_prefix="!", intents=intents)
+    panel_sync = PanelSyncManager(bridge)
+    setattr(bot, "panel_sync", panel_sync)
+
+    prev_on_mode_changed = bridge.on_mode_changed
+
+    def _on_bridge_mode_changed(mode: DisplayMode, source: int) -> None:
+        if prev_on_mode_changed is not None:
+            try:
+                prev_on_mode_changed(mode, source)
+            except Exception as exc:
+                logger.warning("Previous on_mode_changed callback error: %s", exc)
+        # Prefer explicitly captured loop, fall back to bot.loop if running
+        try:
+            bot_loop = getattr(bot, "loop", None)
+            if isinstance(bot_loop, asyncio.AbstractEventLoop) and bot_loop.is_running():
+                panel_sync.set_loop(bot_loop)
+        except Exception:
+            pass
+        panel_sync.schedule_mode_sync(mode, source)
+
+    bridge.on_mode_changed = _on_bridge_mode_changed
 
     @bot.event
     async def on_ready() -> None:
+        panel_sync.set_loop(asyncio.get_running_loop())
         try:
             synced = await bot.tree.sync()
             logger.info("Discord Bot ready as %s (synced %d slash commands)", bot.user, len(synced))
@@ -316,6 +399,7 @@ def create_discord_bot(
 
     @bot.tree.command(name="stackchan", description="ｽﾀｯｸﾁｬﾝ遠隔操作パネルを表示します")
     async def slash_stackchan(interaction: discord.Interaction) -> None:
+        panel_sync.set_loop(asyncio.get_running_loop())
         if allowed_channel_id and interaction.channel_id != allowed_channel_id:
             await interaction.response.send_message(
                 "指定チャンネルで `/stackchan` を実行してください。", ephemeral=True
@@ -327,14 +411,21 @@ def create_discord_bot(
         await interaction.response.send_message(
             embed=build_status_embed(bridge), view=view
         )
+        try:
+            msg = await interaction.original_response()
+            panel_sync.register(msg, view)
+        except Exception as exc:
+            logger.debug("Could not register slash panel for auto-sync: %s", exc)
 
     @bot.command(name="stackchan")
     async def prefix_stackchan(ctx: commands.Context) -> None:
+        panel_sync.set_loop(asyncio.get_running_loop())
         if allowed_channel_id and ctx.channel.id != allowed_channel_id:
             return
         view = TelepresenceControlView(
             bridge, allowed_channel_id=allowed_channel_id, allowed_role_id=allowed_role_id
         )
-        await ctx.send(embed=build_status_embed(bridge), view=view)
+        msg = await ctx.send(embed=build_status_embed(bridge), view=view)
+        panel_sync.register(msg, view)
 
     return bot

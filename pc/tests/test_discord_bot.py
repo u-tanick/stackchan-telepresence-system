@@ -1,6 +1,7 @@
-"""Unit tests for Discord Bot status embed, dedicated 3-mode buttons, and 6 expressions."""
+"""Unit tests for Discord Bot status embed, 18-button layout, 3-mode buttons, 6 expressions, and auto-sync."""
 
 import asyncio
+import threading
 from collections import Counter
 from types import SimpleNamespace
 
@@ -9,8 +10,10 @@ import discord
 from telepresence.discord_bot import (
     DEFAULT_PITCH_STEP_DEG,
     DEFAULT_YAW_STEP_DEG,
+    PanelSyncManager,
     TelepresenceControlView,
     build_status_embed,
+    create_discord_bot,
     format_expression_label,
     format_mode_label,
 )
@@ -30,7 +33,6 @@ class DummyDevice:
         self.connected = connected
         self.mode_calls: list[DisplayMode] = []
         self.move_calls: list[tuple[float, float]] = []
-        self.hello_calls: int = 0
         self.state = DeviceState(
             display_mode=mode,
             camera_enabled=True,
@@ -50,10 +52,6 @@ class DummyDevice:
         self.state.display_mode = mode
         return True
 
-    def send_hello(self) -> bool:
-        self.hello_calls += 1
-        return True
-
 
 class DummyBridge:
     def __init__(
@@ -67,6 +65,7 @@ class DummyBridge:
         self.cam_fps = 7.8
         self.privacy_block_size = privacy_block_size
         self.expression = expression
+        self.on_mode_changed = None
 
     @property
     def state(self) -> DeviceState:
@@ -115,17 +114,17 @@ def test_build_status_embed_offline():
     assert "未接続" in field_values
 
 
-def test_discord_view_19_button_layout_dedicated_modes_and_6_expressions():
+def test_discord_view_18_button_layout_dedicated_modes_and_6_expressions():
     async def _run() -> None:
         bridge = DummyBridge(connected=True, mode=DisplayMode.FACE)
         view = TelepresenceControlView(bridge, cooldown_sec=0.0)
         buttons = [c for c in view.children if isinstance(c, discord.ui.Button)]
 
-        # Discord component limits: max 25 buttons, 19 buttons across 5 rows (no step-size button)
-        assert len(buttons) == 19
+        # Clean 18-button layout across 5 rows (no 移動幅, no 更新)
+        assert len(buttons) == 18
         assert len(buttons) <= 25
         row_counts = Counter(b.row for b in buttons)
-        assert row_counts == {0: 4, 1: 4, 2: 4, 3: 3, 4: 4}
+        assert row_counts == {0: 4, 1: 4, 2: 4, 3: 3, 4: 3}
         assert all(count <= 5 for count in row_counts.values())
 
         rows = {r: [b.label for b in buttons if b.row == r] for r in range(5)}
@@ -133,8 +132,10 @@ def test_discord_view_19_button_layout_dedicated_modes_and_6_expressions():
         assert rows[1] == ["⬅️ 左", "🎯 正面", "➡️ 右", "🎥 映像"]
         assert rows[2] == ["↙", "⬇️ 下", "↘", "🟦 プライバシー"]
         assert rows[3] == ["🙂 通常", "😄 うれしい", "😮 おどろき"]
-        assert rows[4] == ["😠 怒った", "😢 かなしい", "🤔 ぎもん", "🔄 更新"]
-        assert "📐 移動幅" not in {b.label for b in buttons}
+        assert rows[4] == ["😠 怒った", "😢 かなしい", "🤔 ぎもん"]
+        all_labels = {b.label for b in buttons}
+        assert "📐 移動幅" not in all_labels
+        assert "🔄 更新" not in all_labels
 
         by_label = {b.label: b for b in buttons}
 
@@ -180,15 +181,6 @@ def test_discord_view_19_button_layout_dedicated_modes_and_6_expressions():
                 )
                 assert by_label[btn_lbl].style == expected_style
 
-        # Refresh syncs green highlight even if CoreS3 touch menu changed mode externally
-        bridge.device.state.display_mode = DisplayMode.VIDEO_PRIVACY
-        captured = {}
-        await by_label["🔄 更新"].callback(_make_interaction("Alice", captured))
-        assert bridge.device.hello_calls == 1
-        assert by_label["🟦 プライバシー"].style == discord.ButtonStyle.success
-        assert by_label["😊 顔"].style == discord.ButtonStyle.secondary
-        assert by_label["🎥 映像"].style == discord.ButtonStyle.secondary
-
         # Clicking each of the 6 expression buttons updates bridge.expression and status embed
         expected_sequence = [
             ("🙂 通常", Expression.NEUTRAL, "通常"),
@@ -209,5 +201,72 @@ def test_discord_view_19_button_layout_dedicated_modes_and_6_expressions():
 
         # Ensure ACTIVE_EXPRESSIONS matches the 6 Discord buttons
         assert {e for _, e, _ in expected_sequence} == set(ACTIVE_EXPRESSIONS)
+
+    asyncio.run(_run())
+
+
+def test_cores3_touch_mode_change_auto_syncs_discord_panel_and_prunes_missing():
+    async def _run() -> None:
+        bridge = DummyBridge(connected=True, mode=DisplayMode.FACE)
+        bot = create_discord_bot(bridge)
+        panel_sync: PanelSyncManager = bot.panel_sync
+        loop = asyncio.get_running_loop()
+        panel_sync.set_loop(loop)
+
+        view = TelepresenceControlView(bridge, cooldown_sec=0.0)
+        edits: list[tuple[discord.Embed, TelepresenceControlView]] = []
+        edit_done = asyncio.Event()
+
+        class FakeMessage:
+            def __init__(self, channel_id: int) -> None:
+                self.channel = SimpleNamespace(id=channel_id)
+
+            async def edit(self, *, embed=None, view=None) -> None:
+                edits.append((embed, view))
+                edit_done.set()
+
+        panel_sync.register(FakeMessage(channel_id=1001), view)
+        assert panel_sync.tracked_count == 1
+
+        # Simulate CoreS3 touch menu switching FACE -> VIDEO_PRIVACY from background RX thread
+        def _rx_thread_trigger() -> None:
+            bridge.device.state.display_mode = DisplayMode.VIDEO_PRIVACY
+            bridge.on_mode_changed(DisplayMode.VIDEO_PRIVACY, 0)
+
+        t = threading.Thread(target=_rx_thread_trigger)
+        t.start()
+        t.join(timeout=2.0)
+
+        await asyncio.wait_for(edit_done.wait(), timeout=2.0)
+        assert len(edits) == 1
+        embed, updated_view = edits[0]
+        assert updated_view is view
+        assert embed.footer.text == "最終操作: CoreS3 タッチ切替 -> プライバシー"
+        mode_field = next(f.value for f in embed.fields if f.name == "現在の表示モード")
+        assert "プライバシー保護" in mode_field
+        assert view.btn_mode_privacy.style == discord.ButtonStyle.success
+        assert view.btn_mode_face.style == discord.ButtonStyle.secondary
+        assert view.btn_mode_video.style == discord.ButtonStyle.secondary
+
+        # PC/Discord-originated mode change (source=1) does not trigger duplicate edit
+        edits.clear()
+        bridge.device.state.display_mode = DisplayMode.VIDEO
+        bridge.on_mode_changed(DisplayMode.VIDEO, 1)
+        await asyncio.sleep(0.05)
+        assert len(edits) == 0
+
+        # Panel returning discord.NotFound is cleanly pruned without crashing
+        class DeletedMessage:
+            channel = SimpleNamespace(id=2002)
+
+            async def edit(self, *, embed=None, view=None) -> None:
+                resp = SimpleNamespace(status=404, reason="Not Found")
+                raise discord.NotFound(resp, "Unknown Message")
+
+        panel_sync.register(DeletedMessage(), TelepresenceControlView(bridge, cooldown_sec=0.0))
+        assert panel_sync.tracked_count == 2
+        bridge.device.state.display_mode = DisplayMode.FACE
+        await panel_sync.sync_panels(DisplayMode.FACE, source=0)
+        assert panel_sync.tracked_count == 1
 
     asyncio.run(_run())
