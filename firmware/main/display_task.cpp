@@ -467,8 +467,13 @@ void display_task_entry(void* arg)
             avatar.render(canvas, now, mouth_open, expr, gaze_x, gaze_y, usb_connected);
         } else {
             std::uint32_t video_ts = 0;
-            if (st->copy_video_frame(jpg_buf, last_video_seq, video_ts)) {
-                if (has_video_canvas) {
+            std::uint8_t video_flags = 0;
+            if (st->copy_video_frame(jpg_buf, last_video_seq, video_ts, video_flags)) {
+                const bool is_privacy_frame = (video_flags & SharedState::kVideoFlagPrivacy) != 0;
+                const bool want_privacy = (mode == DisplayMode::VideoPrivacy);
+                // Guard against displaying stale in-flight unblurred frames in VIDEO_PRIVACY
+                // (or stale mosaic frames in normal VIDEO mode) across mode transitions.
+                if (is_privacy_frame == want_privacy && has_video_canvas) {
                     video_canvas.fillScreen(TFT_BLACK);
                     video_canvas.drawJpg(jpg_buf.data(), jpg_buf.size(), 0, 0, kScreenW, kScreenH,
                                          0, 0, 0, 0, lgfx::datum_t::middle_center);

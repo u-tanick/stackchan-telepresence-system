@@ -11,6 +11,7 @@ MAGIC = b"STP\x01"
 HEADER_LEN = 12  # 4 magic + 1 type + 1 flags + 2 seq + 4 length
 CRC_LEN = 2
 MAX_PAYLOAD_BYTES = 49152
+VIDEO_FLAG_PRIVACY = 0x01
 
 
 class MsgType(IntEnum):

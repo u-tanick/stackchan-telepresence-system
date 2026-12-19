@@ -55,8 +55,8 @@ class FakeDevice:
         self.lip_sync_calls.append((level, expr))
         return True
 
-    def send_video_frame(self, jpg: bytes) -> bool:
-        self.video_frames.append(jpg)
+    def send_video_frame(self, jpg: bytes, privacy: bool = False) -> bool:
+        self.video_frames.append((jpg, privacy))
         return True
 
 
@@ -167,17 +167,21 @@ def test_bridge_mode_aware_bandwidth_switching_all_3_modes():
         assert len(dev.video_frames) >= 2
         assert bridge.privacy_video_tx_count == 0
         assert len(dev.lip_sync_calls) == lip_count_after_face
-        normal_bgr = cv2.imdecode(np.frombuffer(dev.video_frames[-1], dtype=np.uint8), cv2.IMREAD_COLOR)
+        normal_jpg, normal_priv = dev.video_frames[-1]
+        assert normal_priv is False
+        normal_bgr = cv2.imdecode(np.frombuffer(normal_jpg, dtype=np.uint8), cv2.IMREAD_COLOR)
         assert normal_bgr is not None
         assert normal_bgr.shape == (240, 320, 3)
         normal_std = float(normal_bgr[0:10, 0:10].std())
 
-        # 3. VIDEO_PRIVACY mode: sends 10x10 block-averaged VIDEO_FRAME, stops LIP_SYNC
+        # 3. VIDEO_PRIVACY mode: sends 10x10 block-averaged VIDEO_FRAME with privacy=True, stops LIP_SYNC
         dev._state.display_mode = DisplayMode.VIDEO_PRIVACY
         time.sleep(0.22)
         assert bridge.privacy_video_tx_count >= 2
         assert len(dev.lip_sync_calls) == lip_count_after_face
-        priv_bgr = cv2.imdecode(np.frombuffer(dev.video_frames[-1], dtype=np.uint8), cv2.IMREAD_COLOR)
+        priv_jpg, priv_flag = dev.video_frames[-1]
+        assert priv_flag is True
+        priv_bgr = cv2.imdecode(np.frombuffer(priv_jpg, dtype=np.uint8), cv2.IMREAD_COLOR)
         assert priv_bgr is not None
         assert priv_bgr.shape == (240, 320, 3)
         priv_std = float(priv_bgr[0:10, 0:10].std())
@@ -194,3 +198,81 @@ def test_bridge_mode_aware_bandwidth_switching_all_3_modes():
         assert bridge.get_latest_camera_bgr().shape == (240, 320, 3)
     finally:
         bridge.stop()
+
+
+def test_cores3_touch_mode_changed_switches_testcard_to_pixelated_with_privacy_flag():
+    """Regression: CoreS3-originated MSG_MODE_CHANGED (source=0) updates StackchanDevice & pixelates TestCardSource."""
+    import struct
+    from telepresence.device import StackchanDevice
+    from telepresence.protocol import FrameParser, MsgType, VIDEO_FLAG_PRIVACY, encode_frame
+
+    sent_raw: list[bytes] = []
+
+    class LoopbackSerial:
+        is_open = True
+
+        def write(self, data: bytes) -> int:
+            sent_raw.append(data)
+            return len(data)
+
+        def close(self) -> None:
+            self.is_open = False
+
+    dev = StackchanDevice(port="TEST", auto_reconnect=False)
+    dev._ser = LoopbackSerial()
+    dev._connected = True
+
+    bridge = TelepresenceBridge(
+        device=dev,
+        audio_meter=FakeAudio(0.5),
+        video_source=TestCardSource(),
+        lip_sync_hz=30,
+        video_fps=25,
+        privacy_block_size=10,
+    )
+    # Start upstream loop directly without opening real serial port
+    bridge._running = True
+    import threading
+
+    t = threading.Thread(target=bridge._upstream_loop, daemon=True)
+    t.start()
+    try:
+        rx_parser = FrameParser()
+
+        # Simulate CoreS3 touch menu switching FACE -> VIDEO (source=0)
+        for f in rx_parser.feed(encode_frame(MsgType.MODE_CHANGED, struct.pack("<BB", 1, 0), seq=1)):
+            dev._handle_frame(f)
+        assert bridge.state.display_mode == DisplayMode.VIDEO
+        time.sleep(0.16)
+
+        tx_parser = FrameParser()
+        normal_frames = [
+            f for chunk in sent_raw for f in tx_parser.feed(chunk) if f.msg_type == MsgType.VIDEO_FRAME
+        ]
+        assert len(normal_frames) >= 1
+        assert normal_frames[-1].flags == 0
+        normal_img = cv2.imdecode(np.frombuffer(normal_frames[-1].payload, dtype=np.uint8), cv2.IMREAD_COLOR)
+
+        sent_raw.clear()
+
+        # Simulate CoreS3 touch menu switching VIDEO -> VIDEO_PRIVACY (source=0)
+        for f in rx_parser.feed(encode_frame(MsgType.MODE_CHANGED, struct.pack("<BB", 2, 0), seq=2)):
+            dev._handle_frame(f)
+        assert bridge.state.display_mode == DisplayMode.VIDEO_PRIVACY
+        time.sleep(0.16)
+
+        tx_parser2 = FrameParser()
+        priv_frames = [
+            f for chunk in sent_raw for f in tx_parser2.feed(chunk) if f.msg_type == MsgType.VIDEO_FRAME
+        ]
+        assert len(priv_frames) >= 1
+        assert priv_frames[-1].flags == VIDEO_FLAG_PRIVACY
+        priv_img = cv2.imdecode(np.frombuffer(priv_frames[-1].payload, dtype=np.uint8), cv2.IMREAD_COLOR)
+
+        # Verify the "REMOTE VIDEO TEST" text band (y=170..200) is visibly pixelated in VIDEO_PRIVACY vs sharp in VIDEO
+        sharp_edges = float(cv2.Laplacian(normal_img[170:200, 20:260], cv2.CV_64F).var())
+        mosaic_edges = float(cv2.Laplacian(priv_img[170:200, 20:260], cv2.CV_64F).var())
+        assert sharp_edges > mosaic_edges * 3.0
+    finally:
+        bridge._running = False
+        t.join(timeout=2.0)

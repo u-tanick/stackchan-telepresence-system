@@ -18,6 +18,7 @@ from .protocol import (
     FrameParser,
     MsgType,
     ServoMoveMode,
+    VIDEO_FLAG_PRIVACY,
     decode_camera_frame,
     decode_mode_changed,
     decode_state,
@@ -177,8 +178,9 @@ class StackchanDevice:
     ) -> bool:
         return self._send(MsgType.LIP_SYNC, payload_lip_sync(mouth_level, expression))
 
-    def send_video_frame(self, jpeg_bytes: bytes) -> bool:
-        return self._send(MsgType.VIDEO_FRAME, jpeg_bytes)
+    def send_video_frame(self, jpeg_bytes: bytes, privacy: bool = False) -> bool:
+        flags = VIDEO_FLAG_PRIVACY if privacy else 0
+        return self._send(MsgType.VIDEO_FRAME, jpeg_bytes, flags=flags)
 
     def set_camera(self, enable: bool, fps_max: int = 8, quality: int = 70) -> bool:
         return self._send(MsgType.CAMERA_CTRL, payload_camera_ctrl(enable, fps_max, quality))
@@ -228,14 +230,14 @@ class StackchanDevice:
             except Exception:
                 pass
 
-    def _send(self, msg_type: MsgType, payload: bytes) -> bool:
+    def _send(self, msg_type: MsgType, payload: bytes, flags: int = 0) -> bool:
         with self._tx_lock:
             ser = self._ser
             if ser is None or not ser.is_open:
                 return False
             seq = self._seq
             self._seq = (self._seq + 1) & 0xFFFF
-            frame = encode_frame(msg_type, payload, seq=seq)
+            frame = encode_frame(msg_type, payload, seq=seq, flags=flags)
             try:
                 ser.write(frame)
                 return True

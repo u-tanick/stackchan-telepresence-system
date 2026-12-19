@@ -162,6 +162,10 @@ bool CameraCapture::begin()
         return false;
     }
 
+    // Re-attach M5GFX internal I2C as a foreign bus over sccb-ng's I2C_NUM_1
+    // so M5.Touch / AXP2101 share GPIO11/12 without reconfiguring pins.
+    m5::In_I2C.begin();
+
     // Re-set vertical flip / mirror if needed for upright CoreS3 orientation
     if (sensor_t* s = esp_camera_sensor_get(); s != nullptr) {
         s->set_vflip(s, 0);

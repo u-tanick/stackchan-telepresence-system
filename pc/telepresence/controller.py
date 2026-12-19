@@ -209,8 +209,9 @@ class TelepresenceBridge:
                             quality=self.video_quality, privacy_block_size=block_sz
                         )
                         if jpg:
-                            if self.device.send_video_frame(jpg):
+                            is_privacy = mode == DisplayMode.VIDEO_PRIVACY
+                            if self.device.send_video_frame(jpg, privacy=is_privacy):
                                 self._video_tx_count += 1
-                                if mode == DisplayMode.VIDEO_PRIVACY:
+                                if is_privacy:
                                     self._privacy_video_tx_count += 1
                 time.sleep(0.015)

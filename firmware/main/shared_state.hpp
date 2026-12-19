@@ -80,24 +80,29 @@ struct SharedState {
     std::atomic<std::uint16_t> beep_duration_ms{100};
 
     // Incoming JPEG video frame from PC (protected by video_mutex)
+    static constexpr std::uint8_t kVideoFlagPrivacy = 0x01;
     std::mutex video_mutex;
     std::vector<std::uint8_t> video_jpeg;
+    std::uint8_t video_flags{0};
     std::uint32_t video_seq{0};
     std::uint32_t last_video_ms{0};
 
-    void set_video_frame(const std::uint8_t* data, std::size_t len, std::uint32_t now_ms)
+    void set_video_frame(const std::uint8_t* data, std::size_t len, std::uint8_t flags,
+                         std::uint32_t now_ms)
     {
         std::lock_guard<std::mutex> lock(video_mutex);
         video_jpeg.assign(data, data + len);
+        video_flags = flags;
         ++video_seq;
         last_video_ms = now_ms;
     }
 
     bool copy_video_frame(std::vector<std::uint8_t>& out, std::uint32_t& last_seq,
-                          std::uint32_t& out_ts_ms)
+                          std::uint32_t& out_ts_ms, std::uint8_t& out_flags)
     {
         std::lock_guard<std::mutex> lock(video_mutex);
         out_ts_ms = last_video_ms;
+        out_flags = video_flags;
         if (video_seq == last_seq || video_jpeg.empty()) {
             return false;
         }

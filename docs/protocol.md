@@ -31,7 +31,7 @@
 | `0x11` | `SERVO_CONFIG` | `yaw_min:i16, yaw_max:i16, pitch_min:i16, pitch_max:i16, yaw_zero:u16, pitch_zero:u16, auto_home_sec:u16` | 可動域リミット・ゼロ点・自動正面復帰秒数（`0` で無効）を設定。 |
 | `0x20` | `SET_MODE` | `display_mode:u8` | 表示モード切替。`0`=ｽﾀｯｸﾁｬﾝ顔モード, `1`=仮想カメラ映像モード（そのまま描画）, `2`=仮想カメラ映像モード（プライバシー保護 / モザイク）。 |
 | `0x21` | `LIP_SYNC` | `mouth_u8:u8, expression:u8` | 顔モード時の口開き度（`0..255`）および表情（`0`=Neutral, `1`=Happy, `2`=Sleepy, `3`=Surprised）。 |
-| `0x22` | `VIDEO_FRAME` | `jpeg_bytes...` | 参加者映像（320×240 以下の Baseline JPEG。プライバシー保護モード時は PC 側でブロック平均モザイク適用済み）。 |
+| `0x22` | `VIDEO_FRAME` | `jpeg_bytes...` | 参加者映像（320×240 以下の Baseline JPEG。プライバシー保護モード時は PC 側でブロック平均モザイク適用済みかつ `flags = 0x01` を付与）。 |
 | `0x30` | `CAMERA_CTRL` | `enable:u8, fps_max:u8, quality:u8` | CoreS3 内蔵カメラ配信の有効/無効・上限FPS・JPEG品質（`10..95`, 大きいほど高画質）を制御。 |
 | `0x31` | `BEEP` | `freq_hz:u16, duration_ms:u16` | 確認音を鳴動。 |
 

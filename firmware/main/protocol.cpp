@@ -141,7 +141,7 @@ bool Protocol::write_all(const std::uint8_t* data, std::size_t len)
     std::size_t sent = 0;
     while (sent < len) {
         const std::size_t chunk = std::min<std::size_t>(len - sent, 1024);
-        const int n = usb_serial_jtag_write_bytes(data + sent, chunk, pdMS_TO_TICKS(50));
+        const int n = usb_serial_jtag_write_bytes(data + sent, chunk, pdMS_TO_TICKS(100));
         if (n <= 0) {
             return false;
         }
@@ -194,9 +194,9 @@ bool Protocol::send_frame(MsgType type, const std::uint8_t* payload, std::size_t
     return true;
 }
 
-void Protocol::send_state()
+bool Protocol::send_state()
 {
-    if (state_ == nullptr) return;
+    if (state_ == nullptr) return false;
     std::uint8_t buf[18];
     buf[0] = state_->display_mode.load(std::memory_order_relaxed);
     buf[1] = state_->camera_enabled.load(std::memory_order_relaxed) ? 1 : 0;
@@ -210,16 +210,16 @@ void Protocol::send_state()
     write_i16_le(buf + 13, state_->pitch_min_deg.load(std::memory_order_relaxed));
     write_i16_le(buf + 15, state_->pitch_max_deg.load(std::memory_order_relaxed));
     buf[17] = static_cast<std::uint8_t>(state_->battery_pct.load(std::memory_order_relaxed));
-    send_frame(MsgType::State, buf, sizeof(buf));
+    return send_frame(MsgType::State, buf, sizeof(buf));
 }
 
-void Protocol::send_mode_changed(DisplayMode mode, std::uint8_t source)
+bool Protocol::send_mode_changed(DisplayMode mode, std::uint8_t source)
 {
     const std::uint8_t buf[2] = {static_cast<std::uint8_t>(mode), source};
-    send_frame(MsgType::ModeChanged, buf, sizeof(buf));
+    return send_frame(MsgType::ModeChanged, buf, sizeof(buf));
 }
 
-void Protocol::dispatch_frame(std::uint8_t type, std::uint16_t /*seq*/,
+void Protocol::dispatch_frame(std::uint8_t type, std::uint8_t flags, std::uint16_t /*seq*/,
                               const std::uint8_t* payload, std::size_t len)
 {
     const std::uint32_t now = now_ms();
@@ -310,7 +310,7 @@ void Protocol::dispatch_frame(std::uint8_t type, std::uint16_t /*seq*/,
     }
     case MsgType::VideoFrame: {
         if (len >= 16) {
-            state_->set_video_frame(payload, len, now);
+            state_->set_video_frame(payload, len, flags, now);
         }
         break;
     }
@@ -358,17 +358,33 @@ void Protocol::rx_task_loop()
     std::size_t body_pos = 0;
 
     std::array<std::uint8_t, 512> rx_chunk{};
+    std::uint32_t next_state_heartbeat_ms = 0;
 
     for (;;) {
-        // Flush pending asynchronous notifications (e.g. touch long-press mode toggle)
+        const std::uint32_t loop_now = now_ms();
+
+        // Flush pending asynchronous notifications (re-arm on transient USB TX timeout)
         if (state_->mode_notify_pending.exchange(false, std::memory_order_acq_rel)) {
             const auto mode =
                 static_cast<DisplayMode>(state_->display_mode.load(std::memory_order_relaxed));
             const std::uint8_t src = state_->mode_changed_source.load(std::memory_order_relaxed);
-            send_mode_changed(mode, src);
+            if (!send_mode_changed(mode, src)) {
+                state_->mode_notify_pending.store(true, std::memory_order_release);
+            }
         }
         if (state_->state_notify_pending.exchange(false, std::memory_order_acq_rel)) {
-            send_state();
+            if (!send_state()) {
+                state_->state_notify_pending.store(true, std::memory_order_release);
+            } else {
+                next_state_heartbeat_ms = loop_now + 2000u;
+            }
+        } else {
+            // Periodic 2s STATE heartbeat while PC is connected so mode/angles never drift
+            const std::uint32_t last_rx = state_->last_pc_rx_ms.load(std::memory_order_relaxed);
+            if (last_rx != 0 && (loop_now - last_rx) < 10000u && loop_now >= next_state_heartbeat_ms) {
+                (void)send_state();
+                next_state_heartbeat_ms = loop_now + 2000u;
+            }
         }
 
         const int n = usb_serial_jtag_read_bytes(rx_chunk.data(), rx_chunk.size(), pdMS_TO_TICKS(15));
@@ -432,8 +448,9 @@ void Protocol::rx_task_loop()
                     const std::uint16_t rx_crc = read_u16_le(body.data() + payload_len);
                     if (crc == rx_crc) {
                         const std::uint8_t msg_type = hdr[0];
+                        const std::uint8_t msg_flags = hdr[1];
                         const std::uint16_t seq = read_u16_le(hdr + 2);
-                        dispatch_frame(msg_type, seq, body.data(), payload_len);
+                        dispatch_frame(msg_type, msg_flags, seq, body.data(), payload_len);
                     } else {
                         ESP_LOGW(kTag, "CRC mismatch (got=0x%04X exp=0x%04X)", rx_crc, crc);
                     }

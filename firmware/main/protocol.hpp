@@ -35,15 +35,15 @@ public:
 
     bool send_frame(MsgType type, const std::uint8_t* payload, std::size_t len,
                     std::uint8_t flags = 0);
-    void send_state();
-    void send_mode_changed(DisplayMode mode, std::uint8_t source);
+    bool send_state();
+    bool send_mode_changed(DisplayMode mode, std::uint8_t source);
 
     static std::uint16_t crc16_ccitt(const std::uint8_t* data, std::size_t len) noexcept;
 
 private:
     void rx_task_loop();
-    void dispatch_frame(std::uint8_t type, std::uint16_t seq, const std::uint8_t* payload,
-                        std::size_t len);
+    void dispatch_frame(std::uint8_t type, std::uint8_t flags, std::uint16_t seq,
+                        const std::uint8_t* payload, std::size_t len);
     bool write_all(const std::uint8_t* data, std::size_t len);
 
     SharedState* state_ = nullptr;
