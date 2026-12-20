@@ -75,7 +75,8 @@ stackchan-telepresence-system/
     ├── html_user_guide/             # 図解入り HTML ユーザーマニュアル（ブラウザで開いて閲覧）
     │   ├── stackchan_onsite_guide.html # 現地ホスト（設営・配信側）向けガイド
     │   ├── stackchan_remote_guide.html # 遠隔参加者向けガイド
-    │   └── usage_illustration.png      # 利用イメージ図解
+    │   ├── usage_illustration.png      # 利用イメージ図解
+    │   └── capture_region_illustration.png # 画面キャプチャ投影イメージ図解
     └── md_manual/                   # Markdown 技術・手順ドキュメント
         ├── protocol.md                  # USB バイナリプロトコル仕様 (STP v1)
         ├── setup_guide.md               # セットアップ手順書（新規PC・OBS・Discord Bot作成/招待・FW書き込み）

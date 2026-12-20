@@ -407,10 +407,17 @@ Copy-Item .env.example .env</div>
         <span class="pill pill-close">保存後 PowerShell は閉じてOK</span>
       </div>
       <h2>③ 画面キャプチャ範囲の選択</h2>
-      <p>Web会議のウィンドウ位置や解像度は毎回ズレやすいため、会議開始前に毎回取り直すのがおすすめです。</p>
+      <h3>なぜこの手順が必要なの？</h3>
+      <p>このシステムでは、Web会議ツール（Google Meet / Jitsi / Discord など）の種類に依存せず相手の映像をｽﾀｯｸﾁｬﾝの画面に映すため、<strong>PC 画面上に表示されている Web会議ウィンドウの一部（四角い領域）をリアルタイムに切り取って、そのまま USB 経由でｽﾀｯｸﾁｬﾝのディスプレイに投影する</strong>仕組みを採用しています。</p>
+      <div class="diagram-box">
+        <img src="capture_region_illustration.png" alt="PC画面のWeb会議ウィンドウから四角い範囲を選択してｽﾀｯｸﾁｬﾝのディスプレイに投影しているイラスト">
+        <div class="caption">PC 画面上で指定した四角い枠（オレンジの点線）の中身だけが、そのままｽﾀｯｸﾁｬﾝの画面に映し出されます。</div>
+      </div>
+      <p>そのため、<strong>「PC 画面のどの位置にある四角い範囲をｽﾀｯｸﾁｬﾝへ送るか」</strong>を事前に教えてあげるのが、この ③ の手順です。Web会議ウィンドウの位置や大きさは会議ごとにズレやすいため、会議を始める前に毎回選択し直すのがおすすめです（※会議中はその範囲に別ウィンドウが重ならないようにしておきます）。</p>
+      <h3>操作手順</h3>
       <ol>
         <li>Discord / Google Meet / Jitsi などで、遠隔参加者の映像枠を表示した状態にします。</li>
-        <li>以下のコマンドを実行し、ｽﾀｯｸﾁｬﾝの画面（映像モード／プライバシー保護モード）に映したい範囲を選択します。</li>
+        <li>以下のコマンドを実行すると PC 画面のプレビューが開くので、ｽﾀｯｸﾁｬﾝの画面（映像モード／プライバシー保護モード）に映したい範囲をマウスでドラッグして囲み、<code>Enter</code>（または <code>Space</code>）で確定します。</li>
       </ol>
       <div class="code-wrap">cd stackchan-telepresence-system\pc
 .\scripts\select-region.ps1</div>
