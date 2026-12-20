@@ -275,6 +275,25 @@
     </section>
 
     <section class="card">
+      <div class="pill-row">
+        <span class="pill pill-once">大前提（未書き込みの本体のみ）</span>
+      </div>
+      <h2>前提：ｽﾀｯｸﾁｬﾝ（M5Stack CoreS3）への専用ファームウェア書き込み</h2>
+      <p>本システムを利用するには、<strong>ｽﾀｯｸﾁｬﾝ（M5Stack CoreS3）本体に、本リポジトリの専用ファームウェア（<code>firmware/</code>）があらかじめ書き込まれていること</strong>が大前提になります。</p>
+      <div class="ok">
+        <strong>すでに書き込み済みのｽﾀｯｸﾁｬﾝをお使いの場合：</strong><br>
+        ファームウェアのビルドや ESP-IDF の導入は不要です。そのまま下の「初回セットアップ vs 会議ごとの運用一覧」へ進んでください。
+      </div>
+      <h3>まだ書き込んでいない場合（初回書き込み・更新手順の概要）</h3>
+      <p><strong>ESP-IDF v5.5</strong> 環境を用意し、ｽﾀｯｸﾁｬﾝを USB-C ケーブルで PC に接続したうえで、ESP-IDF PowerShell から以下を実行して書き込みます（ESP-IDF の導入手順や詳細は <code>docs/md_manual/setup_guide.md</code> の §8 を参照してください）。</p>
+      <div class="code-wrap">cd stackchan-telepresence-system\firmware
+idf.py set-target esp32s3
+idf.py build
+idf.py -p COM3 flash   # ※COM番号はデバイスマネージャー等に合わせて変更</div>
+      <div class="note">書き込み完了後、ｽﾀｯｸﾁｬﾝが自動で再起動して通常の顔が表示されれば準備OKです。</div>
+    </section>
+
+    <section class="card">
       <h2>初回セットアップ vs 会議ごとの運用一覧</h2>
       <table>
         <thead>
@@ -307,6 +326,10 @@
           </tr>
         </tbody>
       </table>
+      <div class="note">
+        <strong>起動用スクリプトの格納場所：</strong><br>
+        動作確認・キャプチャ範囲選択・本番起動などに使う PowerShell スクリプトは <code>stackchan-telepresence-system\pc\scripts</code> フォルダにまとめて格納されています。PowerShell で <code>stackchan-telepresence-system\pc</code> に移動して <code>.\scripts\〜.ps1</code> を実行してください（各スクリプトの詳細は <code>pc\scripts\README.md</code> を参照）。
+      </div>
     </section>
 
     <section class="card">
@@ -315,9 +338,9 @@
         <span class="pill pill-close">終了したら PowerShell は閉じてOK</span>
       </div>
       <h2>① Python環境と OBS・Discord Bot の準備</h2>
-      <ol>
-        <li>リポジトリをクローンし、<code>pc</code> フォルダ内に仮想環境（<code>.venv</code>）を作成して依存関係を入れます。</li>
-      </ol>
+
+      <h3>1-1. Python 仮想環境のセットアップ</h3>
+      <p>PowerShell を開き、リポジトリを取得して <code>pc</code> フォルダ内に仮想環境（<code>.venv</code>）を作成します。</p>
       <div class="code-wrap">git clone https://github.com/u-tanick/stackchan-telepresence-system.git
 cd stackchan-telepresence-system\pc
 
@@ -326,11 +349,36 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip install -e . --no-deps
 .\.venv\Scripts\python.exe -m pip install pyvirtualcam</div>
-      <ol start="2">
-        <li><strong>OBS Studio</strong> をインストールし、初回のみ仮想カメラを一度開始→停止して登録したあと、<strong>OBS Studio 本体は終了</strong>しておきます。</li>
-        <li>登録済みの Bot トークン（<code>DISCORD_BOT_TOKEN</code>）を <strong>Windows のユーザー環境変数</strong>（または <code>pc/.env</code>）に設定します。</li>
+
+      <h3>1-2. OBS Studio のインストールと仮想カメラの初回登録</h3>
+      <p>ｽﾀｯｸﾁｬﾝの内蔵カメラ映像を Google Meet / Jitsi / Discord などに映すため、<strong>OBS Virtual Camera</strong> を使います。</p>
+      <ol>
+        <li><a href="https://obsproject.com/" target="_blank" rel="noopener">OBS Studio 公式サイト</a> から Windows 版インストーラーをダウンロードしてインストールします（または<strong>管理者として実行した PowerShell</strong> で <code>winget install --id OBSProject.OBSStudio --accept-package-agreements --accept-source-agreements --silent</code> を実行）。</li>
+        <li>インストール後、<strong>OBS Studio を起動</strong>します（初回ウィザードが出た場合は「キャンセル」で閉じてOKです）。</li>
+        <li>画面右下のコントロール欄にある <strong>「仮想カメラ開始（Start Virtual Camera）」</strong> をクリックします。</li>
+        <li>続けてすぐ <strong>「仮想カメラ停止（Stop Virtual Camera）」</strong> をクリックします（これで Windows に仮想カメラが登録されます）。</li>
+        <li><strong>OBS Studio を完全に終了（×ボタンで閉じる）</strong>します。</li>
       </ol>
-      <div class="ok">インストール完了後、この PowerShell ウィンドウは<strong>閉じてOK</strong>です。</div>
+      <div class="warn"><strong>重要：</strong>普段の運用時は <strong>OBS Studio 本体を閉じたまま</strong> にしてください。OBS 本体が仮想カメラを起動したままだと Python 側と競合して映像が出力できません。</div>
+      <p>OBS Studio を閉じた状態で、PowerShell から次の 1 行を実行して登録できたか確認できます：</p>
+      <div class="code-wrap">cd stackchan-telepresence-system\pc
+.\.venv\Scripts\python.exe -c "import pyvirtualcam; c=pyvirtualcam.Camera(640,480,15); print('OK:', c.device); c.close()"</div>
+      <div class="note"><code>OK: OBS Virtual Camera</code> と表示されれば完了です！以降、Web会議ツールのカメラ一覧に <code>OBS Virtual Camera</code> が出てくるようになります。</div>
+
+      <h3>1-3. Discord Bot トークンの設定</h3>
+      <p>前提として、操作を行いたい <strong>Discord サーバー／チャンネルに専用の Discord Bot が登録（招待）されていること</strong> が必要です。</p>
+      <div class="note">
+        <strong>ｽﾀｯｸﾁｬﾝコミュニティの Discord を利用する場合（Bot 登録済み）：</strong><br>
+        <a href="https://discord.com/channels/1329772434152230962/1581267896233885726" target="_blank" rel="noopener">ｽﾀｯｸﾁｬﾝコミュニティの Discord チャンネル</a> には、すでに Bot が登録済みです。<br>
+        トークンはセキュリティ上リポジトリ（GitHub）には公開していないため、コミュニティ登録済みの Bot トークンを使いたい方は、<strong>本リポジトリの作者へご連絡ください</strong>（できればコミュニティ Discord 上から <strong>「くうねる」</strong> 宛にご連絡いただけるとスムーズです）。<br>
+        ※ご自身の別サーバーに独自 Bot を新規作成したい場合は、<code>docs/md_manual/setup_guide.md</code> の §4 を参照してください。
+      </div>
+      <p>トークンを入手したら、PowerShell で <strong>Windows のユーザー環境変数</strong>（推奨）に設定します（設定後に PowerShell を一度閉じて開き直すと反映されます）：</p>
+      <div class="code-wrap">[Environment]::SetEnvironmentVariable("DISCORD_BOT_TOKEN", "ここにトークンを貼り付け", "User")</div>
+      <p>あわせて、任意設定用の <code>pc/.env</code> が未作成であればテンプレートからコピーしておきます（<code>DISCORD_BOT_TOKEN</code> は環境変数側が優先されます）：</p>
+      <div class="code-wrap">cd stackchan-telepresence-system\pc
+Copy-Item .env.example .env</div>
+      <div class="ok">インストールと設定が完了したら、この PowerShell ウィンドウは<strong>閉じてOK</strong>です。</div>
     </section>
 
     <section class="card">

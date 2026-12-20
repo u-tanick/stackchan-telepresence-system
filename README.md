@@ -2,9 +2,16 @@
 
 **ｽﾀｯｸﾁｬﾝ（M5Stack CoreS3）× Web会議 テレプレゼンスシステム**
 
+![ｽﾀｯｸﾁｬﾝ テレプレゼンスシステム利用イメージ](docs/html_user_guide/usage_illustration.png)
+
 物理的に現地へ参加できない遠隔参加者が、テーブル上に置かれたｽﾀｯｸﾁｬﾝを自身の分身（アバター）として操作し、**視線（首振り）の制御・視点カメラ映像の共有・3つの表示モード切替（顔アバター＋リップシンク／通常映像／プライバシー保護モザイク映像）** を実現するテレプレゼンスシステムです。
 
-MVP では **Discord Bot ボタン UI（`/stackchan`）**（スマホ・タブレット・PC からタップ操作可能）および **USB-C 有線 1 本（給電＋バイナリ通信）** を採用しています。通話は Discord のほか、**Google Meet / Jitsi Meet 等の別 Web会議ツール＋Discord Bot ボタン専用** の構成にも対応しています。
+操作には **Discord Bot ボタン UI（`/stackchan`）**（スマホ・タブレット・PC からタップ操作可能）、現地 PC とｽﾀｯｸﾁｬﾝの接続には **USB-C 有線 1 本（給電＋バイナリ通信）** を採用しています。通話は Discord のほか、**Google Meet / Jitsi Meet 等の別 Web会議ツール＋Discord Bot ボタン専用** の構成にも対応しています。
+
+> **初めて使う方へ（HTML ユーザーガイド）：**
+> ブラウザでそのまま読める図解付きのユーザー向けマニュアルを [`docs/html_user_guide/`](docs/html_user_guide/) に用意しています。
+> - 現地 PC のセットアップ・運用者向け：[`docs/html_user_guide/stackchan_onsite_guide.html`](docs/html_user_guide/stackchan_onsite_guide.html)
+> - リモート参加者（操作側）向け：[`docs/html_user_guide/stackchan_remote_guide.html`](docs/html_user_guide/stackchan_remote_guide.html)
 
 ---
 
@@ -125,7 +132,7 @@ cd stackchan-telepresence-system\pc
 # Bot 操作だけ先にテストカードで確認したい場合
 .\scripts\start-discord.ps1 -VideoSource testcard
 ```
-Discord チャンネルで `/stackchan` を実行すると、上下左右（固定 15°/10°）・`正面` 復帰・3 つの専用表示モードボタン（`表示モード：ｽﾀｯｸﾁｬﾝの顔`／`表示モード：カメラ映像（そのまま）`／`表示モード：カメラ映像（プライバシー保護）`、選択中は緑ハイライト＆CoreS3 タッチ切替時も自動同期）・6 表情切替（通常／うれしい／おどろき／怒った／かなしい／ぎもん）の 18 ボタン操作パネル（バッテリー残量表示付き）と、直下にサブパネル（`✨ キラキラ` LED バー点灯トグル、`🕺 ドパガキダンス` 138 BPM パーティーダンストグル、4 段階音量ボタン `🔇 ミュート`／`🔉 小`／`🔊 中`／`📢 大`）が表示されます。複数人会議での運用パターン（オープン操作／ロール制限／スピーカービュー連携）、スマホ（Android / iPhone）参加時のコツ、Google Meet / Jitsi 併用手順は [docs/md_manual/verification_stage2_discord.md](docs/md_manual/verification_stage2_discord.md) を、既存サーバーへの Bot 招待 3 パターンは [docs/md_manual/setup_guide.md §4.3](docs/md_manual/setup_guide.md#43-既存共有サーバーへ-bot-を招待する手順権限に応じた-3-パターン) を参照してください。
+Discord チャンネルで `/stackchan` を実行すると、上下左右（固定 15°/10°）・`正面` 復帰・3 つの専用表示モードボタン（`表示モード：ｽﾀｯｸﾁｬﾝの顔`／`表示モード：カメラ映像（そのまま）`／`表示モード：カメラ映像（プライバシー保護）`、選択中は緑ハイライト＆CoreS3 タッチ切替時も自動同期）・6 表情切替（通常／うれしい／おどろき／怒った／かなしい／ぎもん、映像／プライバシーモード中は画面中央に表情アイコンを数秒間ポップアップ表示）の 18 ボタン操作パネル（バッテリー残量表示付き）と、直下にサブパネル（`✨ キラキラ` LED バー点灯トグル、`🕺 ドパガキダンス` 138 BPM パーティーダンストグル、4 段階音量ボタン `🔇 ミュート`／`🔉 小`／`🔊 中`／`📢 大`）が表示されます。複数人会議での運用パターン（オープン操作／ロール制限／スピーカービュー連携）、スマホ（Android / iPhone）参加時のコツ、Google Meet / Jitsi 併用手順は [docs/md_manual/verification_stage2_discord.md](docs/md_manual/verification_stage2_discord.md) を、既存サーバーへの Bot 招待 3 パターンは [docs/md_manual/setup_guide.md §4.3](docs/md_manual/setup_guide.md#43-既存共有サーバーへ-bot-を招待する手順権限に応じた-3-パターン) を参照してください。
 
 ---
 
@@ -138,21 +145,9 @@ cd stackchan-telepresence-system\pc
 
 ---
 
-## ロードマップ（Roadmap）
+## 現在の仕様（対応環境・構成）
 
-### MVP（現在：Windows ホスト PC 対象）
-- **現地ホスト PC**: Windows ＋ USB-C 接続の CoreS3（`M5_BASE` / `TakaoBase` 自動判別）、OBS Virtual Camera（`pyvirtualcam`）、顔モード時の Windows WASAPI（`pycaw`）リップシンク、映像モード時の画面領域キャプチャ（`select-region`）
+- **現地ホスト PC**: Windows ＋ USB-C 接続の CoreS3（`M5_BASE` / `TakaoBase` 自動判別、COM ポート自動検出・ホットスワップ対応）、OBS Virtual Camera（`pyvirtualcam`）、顔モード時の Windows 既定スピーカー音量リップシンク（WASAPI / `pycaw`）、映像モード時の画面領域キャプチャ（`select-region`）
 - **遠隔操作**: Discord Bot ボタン UI（`/stackchan`）。Discord 通話内での利用に加え、別 Web会議ツール（Google Meet / Zoom / Jitsi Meet 等）と併用する単一アカウント運用にも対応
 - **遠隔参加者の端末**: PC・Android・iPhone からコード変更なしでそのまま利用可能
   - ※iPhone で別会議ツールを併用する場合は、バックグラウンド移行時もカメラを維持できるようモバイル Web ブラウザではなく **Discord / Google Meet / Zoom 等のネイティブアプリ** の利用を推奨（iPhone は PiP、Android は画面分割または PiP を併用）
-- **現在ステータス**: Stage 1（ローカル実機検証）完了、Stage 2 事前準備完了（対象サーバーへの Bot 招待および実通話検証待ち）
-
-### Post-MVP（今後の拡張予定）
-- **macOS ホスト PC 対応（顔モードの音声リップシンク含む）**
-  - USB シリアル自動検出、Discord Bot、`mss` 画面キャプチャ（macOS の画面収録権限付与）、`pyvirtualcam` / OBS Virtual Camera は概ねそのまま再利用可能
-  - Windows 専用の WASAPI（`pycaw`）に代わる macOS システム音声ピーク取得バックエンドを追加し、Mac ホストでも顔モードのリップシンクに対応予定。評価候補：
-    - **案 A**: BlackHole 仮想オーディオドライバ ＋ macOS「複数出力装置」＋ Python `sounddevice`（最小実装で既存の `LipSyncEnvelope` を再利用可能）
-    - **案 B**: macOS 13 以降の `ScreenCaptureKit` 音声キャプチャ（軽量 Swift ヘルパー経由。協力者側の仮想ドライバ導入が不要）
-- **スマートフォン（Android / iPhone）遠隔参加者の UX 改善**
-  - 映像モードのアスペクト比維持リサイズ拡充（現行のレターボックス表示に加えてセンタークロップ切替等を検討し、縦向き 9:16 のスマホ映像を 320×240 (4:3) の CoreS3 画面で横伸びさせず見やすく表示）
-  - 画面幅の狭いスマートフォン（小型 iPhone 等）で 4 ボタン横並びが折り返す場合の、コンパクトな Discord ボタンラベル／レイアウト調整
