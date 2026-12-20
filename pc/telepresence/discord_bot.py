@@ -78,6 +78,15 @@ def format_expression_label(expr: Expression) -> str:
     return labels.get(expr, f"🙂 {expr.name}")
 
 
+def format_battery_label(battery_pct: int, connected: bool = True) -> str:
+    if not connected or battery_pct < 0:
+        return "🔋 未取得"
+    pct = max(0, min(100, int(battery_pct)))
+    if pct <= 20:
+        return f"🪫 {pct}%（要充電）"
+    return f"🔋 {pct}%"
+
+
 def build_status_embed(
     bridge: TelepresenceBridge, last_actor: Optional[str] = None
 ) -> discord.Embed:
@@ -87,6 +96,7 @@ def build_status_embed(
     block_size = getattr(bridge, "privacy_block_size", 10)
     mode_label = format_mode_label(st.display_mode, block_size)
     expr_label = format_expression_label(getattr(bridge, "expression", Expression.NEUTRAL))
+    battery_label = format_battery_label(st.battery_pct, connected=connected)
 
     embed = discord.Embed(
         title="🤖 ｽﾀｯｸﾁｬﾝ テレプレゼンス操作パネル",
@@ -110,6 +120,7 @@ def build_status_embed(
         value=f"{'🟢 ON' if st.camera_enabled else '⚪ OFF'} ({bridge.cam_fps:.1f} fps)",
         inline=True,
     )
+    embed.add_field(name="バッテリー残量", value=battery_label, inline=True)
     if last_actor:
         embed.set_footer(text=f"最終操作: {last_actor}")
     return embed

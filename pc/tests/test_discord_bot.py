@@ -102,11 +102,15 @@ class DummyBridge:
 
 def test_build_status_embed_online():
     bridge = DummyBridge(connected=True, mode=DisplayMode.FACE, expression=Expression.HAPPY)
+    bridge.device.state.battery_pct = 72
     embed = build_status_embed(bridge, last_actor="Alice: 右")
     assert "ｽﾀｯｸﾁｬﾝ" in embed.title
     assert embed.footer.text == "最終操作: Alice: 右"
     field_names = {f.name for f in embed.fields}
     assert "移動幅" not in field_names
+    assert "バッテリー残量" in field_names
+    batt_field = next(f.value for f in embed.fields if f.name == "バッテリー残量")
+    assert batt_field == "🔋 72%"
     field_values = " ".join(f.value for f in embed.fields)
     assert "COM3" in field_values
     assert "+10.5°" in field_values
@@ -114,6 +118,12 @@ def test_build_status_embed_online():
     assert "-10..90°" in field_values
     assert "顔モード" in field_values
     assert "うれしい" in field_values
+
+    # Low battery (<= 20%) highlights 要充電
+    bridge.device.state.battery_pct = 12
+    low_embed = build_status_embed(bridge)
+    low_batt = next(f.value for f in low_embed.fields if f.name == "バッテリー残量")
+    assert low_batt == "🪫 12%（要充電）"
 
 
 def test_build_status_embed_all_3_modes_and_cycling():
@@ -136,9 +146,12 @@ def test_build_status_embed_all_3_modes_and_cycling():
 
 def test_build_status_embed_offline():
     bridge = DummyBridge(connected=False)
+    bridge.device.state.battery_pct = 50
     embed = build_status_embed(bridge)
     field_values = " ".join(f.value for f in embed.fields)
     assert "未接続" in field_values
+    batt_field = next(f.value for f in embed.fields if f.name == "バッテリー残量")
+    assert batt_field == "🔋 未取得"
 
 
 def test_discord_view_18_button_layout_dedicated_modes_and_6_expressions():
