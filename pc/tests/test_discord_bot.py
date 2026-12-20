@@ -362,10 +362,42 @@ def test_discord_extra_view_led_and_dance_toggles_and_guards():
         assert btn_led.style == discord.ButtonStyle.secondary
         assert edits[-1] == format_extra_status_text(False, False, "Alice")
 
-        # Disconnected device does not toggle and reports 未接続
+        # Disconnected device rejects turning ON and reports 未接続
         bridge.device.connected = False
         await btn_dance.callback(ok_inter)
         assert bridge.dance_toggle_calls == [(True, True), (False, True)]
         assert "未接続" in edits[-1]
+
+        # Turning OFF while USB is transiently disconnected MUST still succeed so the
+        # button flips to OFF immediately and dance never restarts on reconnect.
+        bridge.device.connected = True
+        await btn_dance.callback(ok_inter)
+        assert bridge.dance_active is True
+        assert btn_dance.style == discord.ButtonStyle.success
+        bridge.device.connected = False
+        await btn_dance.callback(ok_inter)
+        assert bridge.dance_active is False
+        assert btn_dance.label == "🕺 ドパガキダンス"
+        assert btn_dance.style == discord.ButtonStyle.secondary
+
+        # PanelSyncManager auto-syncs extra panel when CoreS3 stops dance
+        bridge.device.connected = True
+        await btn_dance.callback(ok_inter)
+        assert bridge.dance_active is True
+        extra_edits: list[str] = []
+
+        class FakeExtraMsg:
+            channel_id = 555
+
+            async def edit(self, *, content=None, view=None) -> None:
+                extra_edits.append(content)
+
+        sync_mgr = PanelSyncManager(bridge, loop=asyncio.get_running_loop())
+        sync_mgr.register_extra(FakeExtraMsg(), extra)
+        bridge.dance_active = False
+        await sync_mgr.sync_extra_panels("CoreS3 タップ停止")
+        assert btn_dance.label == "🕺 ドパガキダンス"
+        assert btn_dance.style == discord.ButtonStyle.secondary
+        assert "CoreS3 タップ停止" in extra_edits[-1]
 
     asyncio.run(_run())

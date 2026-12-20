@@ -60,16 +60,19 @@ class TelepresenceBridge:
         self._led_brightness = DEFAULT_LED_BRIGHTNESS
         self._dance_active = False
         self._dance_sound = True
+        self._last_dance_cmd_ts = 0.0
         self._camera_wanted = False
         self._last_mouth_level = 0.0
         self._video_tx_count = 0
         self._privacy_video_tx_count = 0
 
         self.on_mode_changed: Optional[Callable[[DisplayMode, int], None]] = None
+        self.on_extra_changed: Optional[Callable[[str], None]] = None
 
         self.device.on_camera_frame = self._on_camera_frame
         self.device.on_mode_changed = self._on_mode_changed
         self.device.on_connected = self._on_device_connected
+        self.device.on_state = self._on_device_state
 
     @property
     def state(self) -> DeviceState:
@@ -131,6 +134,7 @@ class TelepresenceBridge:
     def set_dance(self, enabled: bool, sound: bool = True) -> bool:
         self._dance_active = bool(enabled)
         self._dance_sound = bool(sound)
+        self._last_dance_cmd_ts = time.monotonic()
         return self.device.set_dance(self._dance_active, sound=self._dance_sound)
 
     def get_latest_camera_bgr(self) -> Optional[np.ndarray]:
@@ -207,18 +211,43 @@ class TelepresenceBridge:
             self.virtual_cam.send_bgr(bgr)
 
     def _on_device_connected(self) -> None:
-        """Re-sync dance / LED / camera state after a serial reconnect."""
+        """Re-sync state safely after a serial reconnect.
+
+        Never auto-resume dance on reconnect: force dance OFF so a transient USB drop
+        or a CoreS3 tap-to-stop can never restart dancing unexpectedly.
+        """
         if not self._running:
             return
-        # Always push explicit dance state on reconnect (especially OFF so a post-drop
-        # reconnect guarantees CoreS3 stops dancing).
-        self.device.set_dance(self._dance_active, sound=self._dance_sound)
+        was_dancing = self._dance_active
+        self._dance_active = False
+        self._last_dance_cmd_ts = time.monotonic()
+        self.device.set_dance(False, sound=False)
         mode = LedMode.RAINBOW if self._led_rainbow else LedMode.OFF
         self.device.set_led(mode, self._led_brightness)
         if self._camera_wanted:
             self.device.set_camera(
                 True, fps_max=self.camera_fps, quality=self.camera_quality
             )
+        if was_dancing and self.on_extra_changed is not None:
+            try:
+                self.on_extra_changed("USB再接続でダンス停止")
+            except Exception as exc:
+                logger.warning("on_extra_changed callback error: %s", exc)
+
+    def _on_device_state(self, st: DeviceState) -> None:
+        """Mirror CoreS3-side dance stops (e.g. screen tap or USB timeout) back to PC/Discord."""
+        if (
+            self._dance_active
+            and not st.dance_active
+            and (time.monotonic() - self._last_dance_cmd_ts) >= 0.8
+        ):
+            self._dance_active = False
+            logger.info("CoreS3 reported dance stopped; syncing PC/Discord state to OFF")
+            if self.on_extra_changed is not None:
+                try:
+                    self.on_extra_changed("CoreS3 タップ停止")
+                except Exception as exc:
+                    logger.warning("on_extra_changed callback error: %s", exc)
 
     def _on_mode_changed(self, mode: DisplayMode, source: int) -> None:
         src_name = "CoreS3 touch menu" if source == 0 else "PC command"

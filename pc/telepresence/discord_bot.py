@@ -348,7 +348,9 @@ class TelepresenceExtraView(discord.ui.View):
             actor=actor,
         )
 
-    async def _guard(self, interaction: discord.Interaction) -> bool:
+    async def _guard(
+        self, interaction: discord.Interaction, allow_offline: bool = False
+    ) -> bool:
         if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
             await interaction.response.send_message(
                 "このチャンネルでは操作できません。", ephemeral=True
@@ -362,11 +364,11 @@ class TelepresenceExtraView(discord.ui.View):
                 )
                 return False
         now = time.monotonic()
-        if now - self._last_action_ts < self.cooldown_sec:
+        if not allow_offline and (now - self._last_action_ts < self.cooldown_sec):
             await interaction.response.defer()
             return False
         self._last_action_ts = now
-        if not self.bridge.device.connected:
+        if not allow_offline and not self.bridge.device.connected:
             self._sync_extra_button_styles()
             await interaction.response.edit_message(
                 content=self._current_status_text(
@@ -381,9 +383,11 @@ class TelepresenceExtraView(discord.ui.View):
     async def btn_led_rainbow(
         self, interaction: discord.Interaction, _: discord.ui.Button
     ) -> None:
-        if not await self._guard(interaction):
+        currently_on = bool(getattr(self.bridge, "led_rainbow", False))
+        # Always allow turning OFF even if USB is transiently reconnecting
+        if not await self._guard(interaction, allow_offline=currently_on):
             return
-        next_on = not bool(getattr(self.bridge, "led_rainbow", False))
+        next_on = not currently_on
         self.bridge.set_led_rainbow(next_on)
         self._sync_extra_button_styles()
         await interaction.response.edit_message(
@@ -395,9 +399,12 @@ class TelepresenceExtraView(discord.ui.View):
     async def btn_dance(
         self, interaction: discord.Interaction, _: discord.ui.Button
     ) -> None:
-        if not await self._guard(interaction):
+        currently_on = bool(getattr(self.bridge, "dance_active", False))
+        # Always allow turning OFF even if USB is transiently reconnecting so the button
+        # immediately flips to OFF and never restarts dancing on reconnect.
+        if not await self._guard(interaction, allow_offline=currently_on):
             return
-        next_on = not bool(getattr(self.bridge, "dance_active", False))
+        next_on = not currently_on
         self.bridge.set_dance(next_on, sound=True)
         self._sync_extra_button_styles()
         await interaction.response.edit_message(
@@ -418,6 +425,7 @@ class PanelSyncManager:
         self._loop: Optional[asyncio.AbstractEventLoop] = loop
         # Latest panel (message, view) per channel_id
         self._panels: dict[int, tuple[discord.Message, TelepresenceControlView]] = {}
+        self._extra_panels: dict[int, tuple[discord.Message, TelepresenceExtraView]] = {}
 
     def set_loop(self, loop: Optional[asyncio.AbstractEventLoop]) -> None:
         self._loop = loop
@@ -431,9 +439,54 @@ class PanelSyncManager:
             channel_id = id(message)
         self._panels[int(channel_id)] = (message, view)
 
+    def register_extra(
+        self, message: discord.Message, view: TelepresenceExtraView
+    ) -> None:
+        channel_id = getattr(message, "channel_id", None)
+        if channel_id is None:
+            ch = getattr(message, "channel", None)
+            channel_id = getattr(ch, "id", None)
+        if channel_id is None:
+            channel_id = id(message)
+        self._extra_panels[int(channel_id)] = (message, view)
+
     @property
     def tracked_count(self) -> int:
         return len(self._panels)
+
+    async def sync_extra_panels(self, actor: Optional[str] = None) -> None:
+        if not self._extra_panels:
+            return
+        for ch_id, (msg, view) in list(self._extra_panels.items()):
+            try:
+                view._sync_extra_button_styles()
+                await msg.edit(content=view._current_status_text(actor), view=view)
+            except (discord.NotFound, discord.Forbidden) as exc:
+                logger.debug(
+                    "Removing unreachable Discord extra panel in channel %s: %s", ch_id, exc
+                )
+                if self._extra_panels.get(ch_id, (None, None))[0] is msg:
+                    self._extra_panels.pop(ch_id, None)
+            except discord.HTTPException as exc:
+                logger.warning(
+                    "Failed to auto-sync Discord extra panel in channel %s: %s", ch_id, exc
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Unexpected error syncing Discord extra panel in channel %s: %s", ch_id, exc
+                )
+
+    def schedule_extra_sync(self, actor: Optional[str] = None) -> Optional[asyncio.Future]:
+        """Thread-safe callback invoked from bridge RX thread when CoreS3 stops dance."""
+        loop = self._loop
+        if loop is None or loop.is_closed() or not loop.is_running():
+            logger.debug("Discord event loop not running; skipping extra panel auto-sync")
+            return None
+        try:
+            return asyncio.run_coroutine_threadsafe(self.sync_extra_panels(actor), loop)
+        except Exception as exc:
+            logger.warning("Could not schedule Discord extra panel auto-sync: %s", exc)
+            return None
 
     async def sync_panels(self, mode: DisplayMode, source: int = 0) -> None:
         if not self._panels:
@@ -503,6 +556,24 @@ def create_discord_bot(
 
     bridge.on_mode_changed = _on_bridge_mode_changed
 
+    prev_on_extra_changed = getattr(bridge, "on_extra_changed", None)
+
+    def _on_bridge_extra_changed(actor: str) -> None:
+        if prev_on_extra_changed is not None:
+            try:
+                prev_on_extra_changed(actor)
+            except Exception as exc:
+                logger.warning("Previous on_extra_changed callback error: %s", exc)
+        try:
+            bot_loop = getattr(bot, "loop", None)
+            if isinstance(bot_loop, asyncio.AbstractEventLoop) and bot_loop.is_running():
+                panel_sync.set_loop(bot_loop)
+        except Exception:
+            pass
+        panel_sync.schedule_extra_sync(actor)
+
+    bridge.on_extra_changed = _on_bridge_extra_changed
+
     @bot.event
     async def on_ready() -> None:
         panel_sync.set_loop(asyncio.get_running_loop())
@@ -534,13 +605,16 @@ def create_discord_bot(
         extra_view = TelepresenceExtraView(
             bridge, allowed_channel_id=allowed_channel_id, allowed_role_id=allowed_role_id
         )
-        await interaction.followup.send(
+        extra_msg = await interaction.followup.send(
             content=format_extra_status_text(
                 led_on=bool(getattr(bridge, "led_rainbow", False)),
                 dance_on=bool(getattr(bridge, "dance_active", False)),
             ),
             view=extra_view,
+            wait=True,
         )
+        if extra_msg is not None:
+            panel_sync.register_extra(extra_msg, extra_view)
 
     @bot.command(name="stackchan")
     async def prefix_stackchan(ctx: commands.Context) -> None:
@@ -555,12 +629,13 @@ def create_discord_bot(
         extra_view = TelepresenceExtraView(
             bridge, allowed_channel_id=allowed_channel_id, allowed_role_id=allowed_role_id
         )
-        await ctx.send(
+        extra_msg = await ctx.send(
             content=format_extra_status_text(
                 led_on=bool(getattr(bridge, "led_rainbow", False)),
                 dance_on=bool(getattr(bridge, "dance_active", False)),
             ),
             view=extra_view,
         )
+        panel_sync.register_extra(extra_msg, extra_view)
 
     return bot

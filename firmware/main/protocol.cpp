@@ -197,7 +197,7 @@ bool Protocol::send_frame(MsgType type, const std::uint8_t* payload, std::size_t
 bool Protocol::send_state()
 {
     if (state_ == nullptr) return false;
-    std::uint8_t buf[18];
+    std::uint8_t buf[19];
     buf[0] = state_->display_mode.load(std::memory_order_relaxed);
     buf[1] = state_->camera_enabled.load(std::memory_order_relaxed) ? 1 : 0;
     buf[2] = state_->camera_ok.load(std::memory_order_relaxed) ? 1 : 0;
@@ -210,6 +210,14 @@ bool Protocol::send_state()
     write_i16_le(buf + 13, state_->pitch_min_deg.load(std::memory_order_relaxed));
     write_i16_le(buf + 15, state_->pitch_max_deg.load(std::memory_order_relaxed));
     buf[17] = static_cast<std::uint8_t>(state_->battery_pct.load(std::memory_order_relaxed));
+    std::uint8_t extra_flags = 0;
+    if (state_->dance_active.load(std::memory_order_relaxed)) {
+        extra_flags |= 0x01u;
+    }
+    if (static_cast<LedMode>(state_->led_mode.load(std::memory_order_relaxed)) == LedMode::Rainbow) {
+        extra_flags |= 0x02u;
+    }
+    buf[18] = extra_flags;
     return send_frame(MsgType::State, buf, sizeof(buf));
 }
 

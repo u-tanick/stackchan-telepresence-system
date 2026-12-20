@@ -114,6 +114,8 @@ class DeviceState:
     pitch_min_deg: int = -10
     pitch_max_deg: int = 90
     battery_pct: int = -1
+    dance_active: bool = False
+    led_rainbow: bool = False
 
 
 def clamp_servo_angles(
@@ -304,6 +306,7 @@ def decode_state(payload: bytes) -> Optional[DeviceState]:
         bk = BoardKind(board_kind)
     except ValueError:
         bk = BoardKind.UNKNOWN
+    extra_flags = payload[18] if len(payload) >= 19 else 0
     return DeviceState(
         display_mode=dm,
         camera_enabled=bool(camera_enabled),
@@ -317,6 +320,8 @@ def decode_state(payload: bytes) -> Optional[DeviceState]:
         pitch_min_deg=pitch_min,
         pitch_max_deg=pitch_max,
         battery_pct=battery_pct,
+        dance_active=bool(extra_flags & 0x01),
+        led_rainbow=bool(extra_flags & 0x02),
     )
 
 

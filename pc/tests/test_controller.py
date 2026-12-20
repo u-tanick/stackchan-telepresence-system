@@ -368,21 +368,33 @@ def test_bridge_set_dance_and_auto_stop_on_bridge_stop():
 
 def test_bridge_resyncs_dance_and_led_on_device_reconnect():
     dev = FakeDevice()
+    extra_events: list[str] = []
     bridge = TelepresenceBridge(
         device=dev,
         audio_meter=FakeAudio(0.0),
         video_source=TestCardSource(),
     )
+    bridge.on_extra_changed = lambda reason: extra_events.append(reason)
     bridge.start(enable_camera=True)
     try:
-        dev.dance_calls.clear()
-        dev.led_calls.clear()
-        # Simulate USB reconnect while bridge has dance OFF and LED ON
+        # Even if dance was ON before a USB disconnect, reconnect MUST force dance OFF
+        # (never auto-restart dance on reconnect) and notify Discord extra panel.
         bridge.set_led_rainbow(True)
+        bridge.set_dance(True, sound=True)
         dev.dance_calls.clear()
         dev.led_calls.clear()
         dev.on_connected()
-        assert dev.dance_calls == [(False, True)]
+        assert bridge.dance_active is False
+        assert dev.dance_calls == [(False, False)]
         assert dev.led_calls == [(LedMode.RAINBOW, DEFAULT_LED_BRIGHTNESS)]
+        assert len(extra_events) == 1
+
+        # CoreS3 tap-to-stop reflected via STATE frame syncs dance_active -> False
+        bridge.set_dance(True, sound=True)
+        bridge._last_dance_cmd_ts -= 1.0  # past 0.8s grace window
+        extra_events.clear()
+        dev.on_state(DeviceState(dance_active=False))
+        assert bridge.dance_active is False
+        assert len(extra_events) == 1
     finally:
         bridge.stop()

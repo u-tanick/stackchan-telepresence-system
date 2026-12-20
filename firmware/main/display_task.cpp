@@ -440,6 +440,7 @@ void display_task_entry(void* arg)
                 ESP_LOGW(kTag, "Dance auto-stopped (PC USB link idle >= %lums)",
                          static_cast<unsigned long>(kDanceUsbTimeoutMs));
                 st->dance_active.store(false, std::memory_order_release);
+                st->state_notify_pending.store(true, std::memory_order_release);
                 dance_now = false;
             }
         }
@@ -455,6 +456,7 @@ void display_task_entry(void* arg)
         if (dance_now) {
             if (pressed && !prev_pressed) {
                 st->dance_active.store(false, std::memory_order_release);
+                st->state_notify_pending.store(true, std::memory_order_release);
                 dance_now = false;
                 dance_touch_wait_release = true;
                 menu_open = false;

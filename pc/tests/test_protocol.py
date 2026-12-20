@@ -291,3 +291,15 @@ def test_dance_ctrl_encode_and_parse_roundtrip():
     assert frames[1].msg_type == MsgType.DANCE_CTRL
     assert frames[1].payload == b"\x00\x00"
     assert parser.crc_errors == 0
+
+
+def test_state_19byte_extra_flags_backward_compatible():
+    st18 = decode_state(struct.pack("<BBBBBhhhhhhb", 0, 0, 1, 1, 1, 0, 0, -75, 75, -10, 90, 50))
+    assert st18 is not None
+    assert st18.dance_active is False
+    assert st18.led_rainbow is False
+
+    st19 = decode_state(struct.pack("<BBBBBhhhhhhbB", 0, 0, 1, 1, 1, 0, 0, -75, 75, -10, 90, 50, 0x03))
+    assert st19 is not None
+    assert st19.dance_active is True
+    assert st19.led_rainbow is True
