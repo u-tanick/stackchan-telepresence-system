@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>現地PCセットアップ＆運用ガイド | stackchan-telepresence-system</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #f97316;
+      --primary-light: #fff7ed;
+      --accent: #0ea5e9;
+      --accent-light: #f0f9ff;
+      --success: #16a34a;
+      --success-light: #f0fdf4;
+      --danger: #dc2626;
+      --danger-light: #fef2f2;
+      --border: #e2e8f0;
+      --code-bg: #0f172a;
+      --code-text: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      margin: 0;
+      padding: 0;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+    header {
+      background: linear-gradient(135deg, #f97316 0%, #fb923c 100%);
+      color: #fff;
+      padding: 36px 28px;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(249, 115, 22, 0.2);
+      margin-bottom: 28px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(255,255,255,0.22);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    header h1 {
+      margin: 0 0 8px;
+      font-size: 1.9rem;
+      line-height: 1.3;
+    }
+    header p {
+      margin: 0;
+      opacity: 0.95;
+      font-size: 1rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 28px;
+      margin-bottom: 24px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    h2 {
+      font-size: 1.35rem;
+      margin: 0 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--primary-light);
+      color: #c2410c;
+    }
+    h3 {
+      font-size: 1.1rem;
+      margin: 20px 0 8px;
+      color: var(--text);
+    }
+    .pill-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .pill-once { background: var(--accent-light); color: #0369a1; border: 1px solid #bae6fd; }
+    .pill-every { background: var(--primary-light); color: #c2410c; border: 1px solid #fed7aa; }
+    .pill-close { background: var(--success-light); color: #15803d; border: 1px solid #bbf7d0; }
+    .pill-keep { background: var(--danger-light); color: #b91c1c; border: 1px solid #fecaca; }
+    .code-wrap {
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 14px 18px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: "Consolas", "SFMono-Regular", monospace;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      margin: 10px 0 14px;
+    }
+    .note {
+      background: var(--accent-light);
+      border-left: 4px solid var(--accent);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 12px 0;
+      font-size: 0.95rem;
+    }
+    .warn {
+      background: var(--danger-light);
+      border-left: 4px solid var(--danger);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 12px 0;
+      font-size: 0.95rem;
+    }
+    .ok {
+      background: var(--success-light);
+      border-left: 4px solid var(--success);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 12px 0;
+      font-size: 0.95rem;
+    }
+    .diagram-box {
+      text-align: center;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin: 14px 0;
+      overflow-x: auto;
+    }
+    .diagram-box img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 10px;
+    }
+    .caption {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 0.94rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #f1f5f9;
+      font-weight: 700;
+    }
+    ol, ul { padding-left: 22px; }
+    li { margin-bottom: 6px; }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 32px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="badge">現地PC（Windows）運用者向け</div>
+      <h1>stackchan-telepresence-system 現地用ガイド</h1>
+      <p>ｽﾀｯｸﾁｬﾝ（M5Stack CoreS3）と現地PCを接続し、Web会議・Discord Bot UIと連携するためのセットアップ・運用手順書</p>
+    </header>
+
+    <section class="card">
+      <h2>システムの利用イメージ</h2>
+      <div class="diagram-box">
+        <img src="usage_illustration.png" alt="リモート参加者がｽﾀｯｸﾁｬﾝを通じて現地ミーティングに参加しているイラスト">
+      </div>
+      <p>リモート参加者が自宅などから Discord のボタン（<code>/stackchan</code>）をタップすると、テーブル上のｽﾀｯｸﾁｬﾝが首を振ったり、表情や表示モード（顔アバター＋リップシンク／通常映像／10×10モザイク）を切り替えたりできます。</p>
+    </section>
+
+    <section class="card">
+      <h2>システム・サービス・環境の構成図</h2>
+      <div class="diagram-box">
+        <svg viewBox="0 0 860 320" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="システム構成図">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+            </marker>
+            <marker id="arrow-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/>
+            </marker>
+          </defs>
+          <!-- Remote Box -->
+          <rect x="16" y="40" width="210" height="230" rx="14" fill="#f0f9ff" stroke="#0ea5e9" stroke-width="2"/>
+          <text x="121" y="68" text-anchor="middle" font-size="14" font-weight="bold" fill="#0369a1">遠隔参加者</text>
+          <text x="121" y="88" text-anchor="middle" font-size="11" fill="#475569">PC / スマホ / タブレット</text>
+          <rect x="34" y="106" width="174" height="58" rx="8" fill="#ffffff" stroke="#7dd3fc"/>
+          <text x="121" y="130" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">Web会議通話</text>
+          <text x="121" y="148" text-anchor="middle" font-size="10.5" fill="#475569">Discord / Google Meet / Jitsi</text>
+          <rect x="34" y="180" width="174" height="66" rx="8" fill="#eef2ff" stroke="#818cf8"/>
+          <text x="121" y="206" text-anchor="middle" font-size="12" font-weight="bold" fill="#3730a3">Discord Bot UI</text>
+          <text x="121" y="224" text-anchor="middle" font-size="10.5" fill="#475569">/stackchan ボタン操作</text>
+          <text x="121" y="238" text-anchor="middle" font-size="10" fill="#64748b">首振り・3モード・6表情</text>
+
+          <!-- Arrows Remote <-> Local PC -->
+          <line x1="226" y1="135" x2="296" y2="135" stroke="#475569" stroke-width="2" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+          <text x="261" y="125" text-anchor="middle" font-size="10" fill="#334155">映像・音声</text>
+          <line x1="226" y1="213" x2="296" y2="213" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+          <text x="261" y="203" text-anchor="middle" font-size="10" fill="#334155">操作コマンド</text>
+
+          <!-- Local PC Box -->
+          <rect x="300" y="24" width="265" height="264" rx="14" fill="#fff7ed" stroke="#f97316" stroke-width="2"/>
+          <text x="432" y="52" text-anchor="middle" font-size="14" font-weight="bold" fill="#c2410c">現地 PC（Windows / Python）</text>
+          <rect x="318" y="68" width="229" height="44" rx="8" fill="#ffffff" stroke="#fdba74"/>
+          <text x="432" y="88" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">Discord Bot (discord.py)</text>
+          <text x="432" y="103" text-anchor="middle" font-size="10" fill="#64748b">首振り・3モード・表情・演出トグル</text>
+
+          <rect x="318" y="120" width="229" height="44" rx="8" fill="#ffffff" stroke="#fdba74"/>
+          <text x="432" y="140" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">音声レベル抽出 (WASAPI / pycaw)</text>
+          <text x="432" y="155" text-anchor="middle" font-size="10" fill="#64748b">顔モード時のリップシンク用音量送信</text>
+
+          <rect x="318" y="172" width="229" height="44" rx="8" fill="#ffffff" stroke="#fdba74"/>
+          <text x="432" y="192" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">画面キャプチャ (mss / OpenCV)</text>
+          <text x="432" y="207" text-anchor="middle" font-size="10" fill="#64748b">通常映像 / 10×10モザイクJPEG送信</text>
+
+          <rect x="318" y="224" width="229" height="48" rx="8" fill="#ffffff" stroke="#fdba74"/>
+          <text x="432" y="244" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">仮想Webカメラ (OBS Virtual Cam)</text>
+          <text x="432" y="260" text-anchor="middle" font-size="10" fill="#64748b">CoreS3内蔵カメラ映像を会議へ配信</text>
+
+          <!-- Arrow Local PC <-> Stackchan -->
+          <line x1="565" y1="156" x2="625" y2="156" stroke="#ea580c" stroke-width="2.5" marker-start="url(#arrow-orange)" marker-end="url(#arrow-orange)"/>
+          <text x="595" y="138" text-anchor="middle" font-size="10" font-weight="bold" fill="#c2410c">USB-C 1本</text>
+          <text x="595" y="174" text-anchor="middle" font-size="9.5" fill="#64748b">給電＋STP v1</text>
+          <text x="595" y="186" text-anchor="middle" font-size="9.5" fill="#64748b">CRC16</text>
+
+          <!-- Stackchan Box -->
+          <rect x="629" y="40" width="215" height="230" rx="14" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+          <text x="736" y="68" text-anchor="middle" font-size="14" font-weight="bold" fill="#15803d">ｽﾀｯｸﾁｬﾝ（CoreS3）</text>
+          <text x="736" y="86" text-anchor="middle" font-size="10.5" fill="#475569">M5/Takao Base + SCS0009 ×2</text>
+
+          <rect x="647" y="102" width="179" height="36" rx="7" fill="#ffffff" stroke="#86efac"/>
+          <text x="736" y="124" text-anchor="middle" font-size="11" fill="#0f172a">GC0308 内蔵カメラ（QVGA JPEG）</text>
+
+          <rect x="647" y="145" width="179" height="36" rx="7" fill="#ffffff" stroke="#86efac"/>
+          <text x="736" y="167" text-anchor="middle" font-size="11" fill="#0f172a">ディスプレイ 3モード表示</text>
+
+          <rect x="647" y="188" width="179" height="30" rx="7" fill="#ffffff" stroke="#86efac"/>
+          <text x="736" y="207" text-anchor="middle" font-size="10.5" fill="#0f172a">画面タップ2ボタン切替メニュー</text>
+
+          <rect x="647" y="225" width="179" height="32" rx="7" fill="#ffffff" stroke="#86efac"/>
+          <text x="736" y="245" text-anchor="middle" font-size="10.5" fill="#0f172a">SCS0009 サーボ（保護＋トルク解除）</text>
+        </svg>
+        <div class="caption">システム構成：現地PCが中継基地となり、USB-Cケーブル1本（給電＋バイナリ通信）でｽﾀｯｸﾁｬﾝを制御します。</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>初回セットアップ vs 会議ごとの運用一覧</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>タイミング</th>
+            <th>手順</th>
+            <th>実行後の PowerShell</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="pill pill-once">初回のみ</span></td>
+            <td>① Python環境・OBS・環境変数の設定</td>
+            <td><span class="pill pill-close">閉じてOK</span></td>
+          </tr>
+          <tr>
+            <td><span class="pill pill-once">初回のみ</span></td>
+            <td>② ｽﾀｯｸﾁｬﾝ接続・ハードウェア確認（<code>probe</code> / <code>verify-stage1</code>）</td>
+            <td><span class="pill pill-close">閉じてOK</span></td>
+          </tr>
+          <tr>
+            <td><span class="pill pill-every">会議のたび</span></td>
+            <td>③ 画面キャプチャ範囲の選択（<code>select-region</code>）</td>
+            <td><span class="pill pill-close">閉じてOK</span></td>
+          </tr>
+          <tr>
+            <td><span class="pill pill-every">会議のたび</span></td>
+            <td>④ 本番起動（<code>telepresence discord</code>）＆ Web会議設定</td>
+            <td><span class="pill pill-keep">開いたまま（最小化OK）</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <div class="pill-row">
+        <span class="pill pill-once">初回のみ</span>
+        <span class="pill pill-close">終了したら PowerShell は閉じてOK</span>
+      </div>
+      <h2>① Python環境と OBS・Discord Bot の準備</h2>
+      <ol>
+        <li>リポジトリをクローンし、<code>pc</code> フォルダ内に仮想環境（<code>.venv</code>）を作成して依存関係を入れます。</li>
+      </ol>
+      <div class="code-wrap">git clone https://github.com/u-tanick/stackchan-telepresence-system.git
+cd stackchan-telepresence-system\pc
+
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -e . --no-deps
+.\.venv\Scripts\python.exe -m pip install pyvirtualcam</div>
+      <ol start="2">
+        <li><strong>OBS Studio</strong> をインストールし、仮想カメラ（OBS Virtual Camera）が利用可能な状態にします。</li>
+        <li>登録済みの Bot トークン（<code>DISCORD_BOT_TOKEN</code>）を <strong>Windows のユーザー環境変数</strong>（または <code>pc/.env</code>）に設定します。</li>
+      </ol>
+      <div class="ok">インストール完了後、この PowerShell ウィンドウは<strong>閉じてOK</strong>です。</div>
+    </section>
+
+    <section class="card">
+      <div class="pill-row">
+        <span class="pill pill-once">初回のみ</span>
+        <span class="pill pill-close">終了したら PowerShell は閉じてOK</span>
+      </div>
+      <h2>② ｽﾀｯｸﾁｬﾝ接続とハードウェア確認</h2>
+      <ol>
+        <li>ファームウェア書き込み済みの M5Stack CoreS3 を <strong>USB-C ケーブル1本</strong> で PC に接続します（給電＋通信兼用）。</li>
+        <li>疎通確認および自動ハードウェア検証を実行します。</li>
+      </ol>
+      <div class="code-wrap">cd stackchan-telepresence-system\pc
+
+# 疎通・ハードウェア確認
+.\.venv\Scripts\python.exe -m telepresence probe
+
+# 自動ハードウェア検証（首振り・カメラ・顔モード・映像モード）
+.\.venv\Scripts\python.exe -m telepresence verify-stage1</div>
+      <div class="note">CoreS3 にファームウェアが書き込み済みであれば、ESP-IDF の導入は不要です。結果が出てプロンプトに戻ったら PowerShell は<strong>閉じてOK</strong>です。</div>
+    </section>
+
+    <section class="card">
+      <div class="pill-row">
+        <span class="pill pill-every">会議のたび（毎回）</span>
+        <span class="pill pill-close">保存後 PowerShell は閉じてOK</span>
+      </div>
+      <h2>③ 画面キャプチャ範囲の選択</h2>
+      <p>Web会議のウィンドウ位置や解像度は毎回ズレやすいため、会議開始前に毎回取り直すのがおすすめです。</p>
+      <ol>
+        <li>Discord / Google Meet / Jitsi などで、遠隔参加者の映像枠を表示した状態にします。</li>
+        <li>以下のコマンドを実行し、ｽﾀｯｸﾁｬﾝの画面（映像モード／プライバシー保護モード）に映したい範囲を選択します。</li>
+      </ol>
+      <div class="code-wrap">cd stackchan-telepresence-system\pc
+.\.venv\Scripts\python.exe -m telepresence select-region --output capture_region.json</div>
+      <div class="ok"><code>capture_region.json</code> が保存されてコマンドが終了したら、PowerShell は<strong>閉じてOK</strong>です。</div>
+    </section>
+
+    <section class="card">
+      <div class="pill-row">
+        <span class="pill pill-every">会議のたび（毎回）</span>
+        <span class="pill pill-keep">PowerShell は開いたまま（最小化OK）</span>
+      </div>
+      <h2>④ テレプレゼンス中継＋Discord Bot の起動と通話設定</h2>
+      <ol>
+        <li>以下のコマンドで本番起動します。</li>
+      </ol>
+      <div class="code-wrap">cd stackchan-telepresence-system\pc
+.\.venv\Scripts\python.exe -m telepresence discord</div>
+      <div class="warn"><strong>重要：</strong>このウィンドウを閉じると Bot の受信・首振り・リップシンク・OBS仮想カメラ出力がすべて停止します。会議中は<strong>開いたまま</strong>にしてください（右上の「－」ボタンで最小化しておくのはOKです）。終了したいときだけ <code>Ctrl + C</code> またはウィンドウを閉じます。</div>
+      <ol start="2">
+        <li>Web会議ツール（Discord のボイスチャンネル、または Google Meet / Jitsi）側で以下を設定します。
+          <ul>
+            <li><strong>カメラ：</strong><code>OBS Virtual Camera</code> を選択（CoreS3 内蔵 GC0308 カメラ映像が配信されます）。</li>
+            <li><strong>出力音声：</strong>PC の音声出力（WASAPI）に会議音声が出る状態にしておきます（顔モード時のリップシンクに使用）。</li>
+          </ul>
+        </li>
+        <li>Discord の対象チャンネルで <code>/stackchan</code> を実行し、操作パネルを表示しておきます。</li>
+      </ol>
+      <div class="note">会議中は PC がスリープしない設定にしておくと安心です。現地でｽﾀｯｸﾁｬﾝの画面をタップしてモードを切り替えた場合も、Discord 側の緑ハイライトが自動同期されます。</div>
+    </section>
+
+    <footer>
+      stackchan-telepresence-system 現地用ドキュメント
+    </footer>
+  </div>
+</body>
+</html>

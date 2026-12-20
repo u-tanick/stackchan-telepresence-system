@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>リモート参加者向けガイド | stackchan-telepresence-system</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #0ea5e9;
+      --primary-light: #f0f9ff;
+      --indigo: #4f46e5;
+      --indigo-light: #eef2ff;
+      --success: #16a34a;
+      --success-light: #f0fdf4;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      margin: 0;
+      padding: 0;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+    header {
+      background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
+      color: #fff;
+      padding: 36px 28px;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(14, 165, 233, 0.2);
+      margin-bottom: 28px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(255,255,255,0.22);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    header h1 {
+      margin: 0 0 8px;
+      font-size: 1.9rem;
+      line-height: 1.3;
+    }
+    header p {
+      margin: 0;
+      opacity: 0.95;
+      font-size: 1rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 28px;
+      margin-bottom: 24px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    h2 {
+      font-size: 1.35rem;
+      margin: 0 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--primary-light);
+      color: #0369a1;
+    }
+    h3 {
+      font-size: 1.1rem;
+      margin: 18px 0 8px;
+      color: var(--text);
+    }
+    .diagram-box {
+      text-align: center;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin: 14px 0;
+      overflow-x: auto;
+    }
+    .diagram-box img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 10px;
+    }
+    .caption {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .step-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin-top: 12px;
+    }
+    .step-card {
+      background: var(--primary-light);
+      border: 1px solid #bae6fd;
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .step-num {
+      display: inline-block;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.8rem;
+      padding: 2px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .step-card h3 {
+      margin: 0 0 6px;
+      font-size: 1.05rem;
+      color: #0c4a6e;
+    }
+    .step-card p {
+      margin: 0;
+      font-size: 0.92rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 0.94rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #f1f5f9;
+      font-weight: 700;
+    }
+    .note {
+      background: var(--indigo-light);
+      border-left: 4px solid var(--indigo);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 12px 0;
+      font-size: 0.95rem;
+    }
+    .ok {
+      background: var(--success-light);
+      border-left: 4px solid var(--success);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 12px 0;
+      font-size: 0.95rem;
+    }
+    code {
+      background: #e2e8f0;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-family: "Consolas", "SFMono-Regular", monospace;
+      font-size: 0.9em;
+    }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 32px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="badge">リモート参加者（PC / スマホ / タブレット）向け</div>
+      <h1>ｽﾀｯｸﾁｬﾝで現地に参加しよう！リモート参加者ガイド</h1>
+      <p>特別なソフトのインストールは不要。Web会議に参加して Discord のボタンをタップするだけで、現地のｽﾀｯｸﾁｬﾝを自分の分身として操作できます。</p>
+    </header>
+
+    <section class="card">
+      <h2>システムの利用イメージ</h2>
+      <div class="diagram-box">
+        <img src="usage_illustration.png" alt="リモート参加者がｽﾀｯｸﾁｬﾝを通じて現地ミーティングに参加しているイラスト">
+      </div>
+      <p>テーブルに置かれたｽﾀｯｸﾁｬﾝの首を上下左右に動かして、現地の様子を見渡したり、表情を変えてリアクションしたりできます。</p>
+    </section>
+
+    <section class="card">
+      <h2>システム・サービス・環境の構成図</h2>
+      <div class="diagram-box">
+        <svg viewBox="0 0 860 320" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="システム構成図">
+          <defs>
+            <marker id="arrow-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+            </marker>
+            <marker id="arrow-orange-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/>
+            </marker>
+          </defs>
+          <!-- Remote Box -->
+          <rect x="16" y="40" width="210" height="230" rx="14" fill="#f0f9ff" stroke="#0ea5e9" stroke-width="2.5"/>
+          <text x="121" y="68" text-anchor="middle" font-size="14" font-weight="bold" fill="#0369a1">あなた（遠隔参加者）</text>
+          <text x="121" y="88" text-anchor="middle" font-size="11" fill="#475569">PC / スマホ / タブレット</text>
+          <rect x="34" y="106" width="174" height="58" rx="8" fill="#ffffff" stroke="#7dd3fc"/>
+          <text x="121" y="130" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">Web会議通話</text>
+          <text x="121" y="148" text-anchor="middle" font-size="10.5" fill="#475569">Discord / Google Meet / Jitsi</text>
+          <rect x="34" y="180" width="174" height="66" rx="8" fill="#eef2ff" stroke="#818cf8"/>
+          <text x="121" y="206" text-anchor="middle" font-size="12" font-weight="bold" fill="#3730a3">Discord Bot UI</text>
+          <text x="121" y="224" text-anchor="middle" font-size="10.5" fill="#475569">/stackchan ボタン操作</text>
+          <text x="121" y="238" text-anchor="middle" font-size="10" fill="#64748b">首振り・3モード・6表情</text>
+
+          <!-- Arrows Remote <-> Local PC -->
+          <line x1="226" y1="135" x2="296" y2="135" stroke="#475569" stroke-width="2" marker-start="url(#arrow-r)" marker-end="url(#arrow-r)"/>
+          <text x="261" y="125" text-anchor="middle" font-size="10" fill="#334155">映像・音声</text>
+          <line x1="226" y1="213" x2="296" y2="213" stroke="#475569" stroke-width="2" marker-end="url(#arrow-r)"/>
+          <text x="261" y="203" text-anchor="middle" font-size="10" fill="#334155">操作コマンド</text>
+
+          <!-- Local PC Box -->
+          <rect x="300" y="24" width="265" height="264" rx="14" fill="#fff7ed" stroke="#f97316" stroke-width="2"/>
+          <text x="432" y="52" text-anchor="middle" font-size="14" font-weight="bold" fill="#c2410c">現地 PC（Windows / Python）</text>
+          <rect x="318" y="68" width="229" height="44" rx="8" fill="#ffffff" stroke="#fdba74"/>
+          <text x="432" y="88" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">Discord Bot (discord.py)</text>
+          <text x="432" y="103" text-anchor="middle" font-size="10" fill="#64748b">首振り・3モード・表情・演出トグル</text>
+
+          <rect x="318" y="120" width="229" height="44" rx="8" fill="#ffffff" stroke="#fdba74"/>
+          <text x="432" y="140" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">音声レベル抽出 (WASAPI / pycaw)</text>
+          <text x="432" y="155" text-anchor="middle" font-size="10" fill="#64748b">顔モード時のリップシンク用音量送信</text>
+
+          <rect x="318" y="172" width="229" height="44" rx="8" fill="#ffffff" stroke="#fdba74"/>
+          <text x="432" y="192" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">画面キャプチャ (mss / OpenCV)</text>
+          <text x="432" y="207" text-anchor="middle" font-size="10" fill="#64748b">通常映像 / 10×10モザイクJPEG送信</text>
+
+          <rect x="318" y="224" width="229" height="48" rx="8" fill="#ffffff" stroke="#fdba74"/>
+          <text x="432" y="244" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">仮想Webカメラ (OBS Virtual Cam)</text>
+          <text x="432" y="260" text-anchor="middle" font-size="10" fill="#64748b">CoreS3内蔵カメラ映像を会議へ配信</text>
+
+          <!-- Arrow Local PC <-> Stackchan -->
+          <line x1="565" y1="156" x2="625" y2="156" stroke="#ea580c" stroke-width="2.5" marker-start="url(#arrow-orange-r)" marker-end="url(#arrow-orange-r)"/>
+          <text x="595" y="138" text-anchor="middle" font-size="10" font-weight="bold" fill="#c2410c">USB-C 1本</text>
+          <text x="595" y="174" text-anchor="middle" font-size="9.5" fill="#64748b">給電＋STP v1</text>
+          <text x="595" y="186" text-anchor="middle" font-size="9.5" fill="#64748b">CRC16</text>
+
+          <!-- Stackchan Box -->
+          <rect x="629" y="40" width="215" height="230" rx="14" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+          <text x="736" y="68" text-anchor="middle" font-size="14" font-weight="bold" fill="#15803d">ｽﾀｯｸﾁｬﾝ（CoreS3）</text>
+          <text x="736" y="86" text-anchor="middle" font-size="10.5" fill="#475569">M5/Takao Base + SCS0009 ×2</text>
+
+          <rect x="647" y="102" width="179" height="36" rx="7" fill="#ffffff" stroke="#86efac"/>
+          <text x="736" y="124" text-anchor="middle" font-size="11" fill="#0f172a">GC0308 内蔵カメラ（QVGA JPEG）</text>
+
+          <rect x="647" y="145" width="179" height="36" rx="7" fill="#ffffff" stroke="#86efac"/>
+          <text x="736" y="167" text-anchor="middle" font-size="11" fill="#0f172a">ディスプレイ 3モード表示</text>
+
+          <rect x="647" y="188" width="179" height="30" rx="7" fill="#ffffff" stroke="#86efac"/>
+          <text x="736" y="207" text-anchor="middle" font-size="10.5" fill="#0f172a">画面タップ2ボタン切替メニュー</text>
+
+          <rect x="647" y="225" width="179" height="32" rx="7" fill="#ffffff" stroke="#86efac"/>
+          <text x="736" y="245" text-anchor="middle" font-size="10.5" fill="#0f172a">SCS0009 サーボ（保護＋トルク解除）</text>
+        </svg>
+        <div class="caption">あなたが押したボタンが Discord 経由で現地PCに届き、ｽﾀｯｸﾁｬﾝがリアルタイムに動きます。</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>参加手順（3ステップ）</h2>
+      <div class="step-grid">
+        <div class="step-card">
+          <div class="step-num">STEP 1</div>
+          <h3>Web会議に参加する</h3>
+          <p><strong>Discordの場合：</strong>ボイスチャンネルに入り、現地PCのカメラ映像（ｽﾀｯｸﾁｬﾝ視点）が見える状態にします。<br>
+          <strong>Meet / Jitsi併用の場合：</strong>そちらで通話しつつ、Discordも開いておきます。</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">STEP 2</div>
+          <h3>操作パネルを開く</h3>
+          <p>Discordの対象チャンネルを開きます。操作パネルが出ていなければ <code>/stackchan</code> を入力して送信します。</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">STEP 3</div>
+          <h3>ボタンをタップ！</h3>
+          <p>映像を見ながら、首振り・表示モード・表情ボタンを押して現地のｽﾀｯｸﾁｬﾝを操作します。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><code>/stackchan</code> 操作ボタンの使い方</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>カテゴリ</th>
+            <th>できること</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>視線（首振り）</strong></td>
+            <td>上下左右（固定 15° / 10°）および正面復帰ボタンで、ｽﾀｯｸﾁｬﾝが見る方向を変えられます。</td>
+          </tr>
+          <tr>
+            <td><strong>3つの表示モード</strong><br>（選択中は緑ハイライト）</td>
+            <td>
+              ・<strong>表示モード：ｽﾀｯｸﾁｬﾝの顔</strong>（声に合わせてリップシンク）<br>
+              ・<strong>表示モード：カメラ映像（そのまま）</strong><br>
+              ・<strong>表示モード：カメラ映像（プライバシー保護）</strong>（10×10モザイク）
+            </td>
+          </tr>
+          <tr>
+            <td><strong>6つの表情切替</strong></td>
+            <td>通常 ／ うれしい ／ おどろき ／ 怒った ／ かなしい ／ ぎもん</td>
+          </tr>
+          <tr>
+            <td><strong>サブパネル演出</strong></td>
+            <td>・<strong>✨ キラキラ</strong>：LEDバー点灯トグル<br>・<strong>🕺 ドパガキダンス</strong>：138 BPM パーティーダンストグル</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="ok">現地メンバーがｽﾀｯｸﾁｬﾝの画面をタップして表示モードを切り替えた場合も、Discord側の緑ハイライト表示が自動で同期されます。</div>
+      <div class="note"><strong>スマホ・タブレット参加のコツ：</strong>Web会議（Google Meet / Jitsi など）をPCで開き、手元のスマホで Discord の <code>/stackchan</code> ボタンを操作すると、映像を見ながら快適にリモコン感覚で使えます。</div>
+    </section>
+
+    <footer>
+      stackchan-telepresence-system リモート参加者向けドキュメント
+    </footer>
+  </div>
+</body>
+</html>

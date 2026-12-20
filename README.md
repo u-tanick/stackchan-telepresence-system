@@ -65,17 +65,23 @@ stackchan-telepresence-system/
 │   ├── scripts/                 # 用途別 PowerShell 起動スクリプト (`start-discord.ps1` 等)
 │   └── tests/                   # pytest ユニットテスト
 └── docs/
-    ├── protocol.md                  # USB バイナリプロトコル仕様 (STP v1)
-    ├── setup_guide.md               # セットアップ手順書（新規PC・OBS・Discord Bot作成/招待・FW書き込み）
-    ├── verification_stage1_local.md # Stage 1 ローカル検証手順書（PC＋USB接続のみ）
-    └── verification_stage2_discord.md # Stage 2 Web会議検証手順書（Discord / Google Meet・Jitsi連携）
+    ├── html_user_guide/             # 図解入り HTML ユーザーマニュアル（ブラウザで開いて閲覧）
+    │   ├── stackchan_onsite_guide.html # 現地ホスト（設営・配信側）向けガイド
+    │   ├── stackchan_remote_guide.html # 遠隔参加者向けガイド
+    │   └── usage_illustration.png      # 利用イメージ図解
+    └── md_manual/                   # Markdown 技術・手順ドキュメント
+        ├── protocol.md                  # USB バイナリプロトコル仕様 (STP v1)
+        ├── setup_guide.md               # セットアップ手順書（新規PC・OBS・Discord Bot作成/招待・FW書き込み）
+        ├── verification_stage1_local.md # Stage 1 ローカル検証手順書（PC＋USB接続のみ）
+        └── verification_stage2_discord.md # Stage 2 Web会議検証手順書（Discord / Google Meet・Jitsi連携）
 ```
 
 ---
 
 ## クイックスタート（新規 Windows PC 向け）
 
-> **Note:** 手元の CoreS3 にファームウェアが書き込み済みの場合、ESP-IDF は不要で以下の PC 側手順だけで動作します。ファームウェアのビルド・書き込みが必要な場合は [docs/setup_guide.md §8](docs/setup_guide.md#8-初回fw変更時のみcores3-ファームウェアのビルドと書き込み) を参照してください。
+> **Note:** 手元の CoreS3 にファームウェアが書き込み済みの場合、ESP-IDF は不要で以下の PC 側手順だけで動作します。ファームウェアのビルド・書き込みが必要な場合は [docs/md_manual/setup_guide.md §8](docs/md_manual/setup_guide.md#8-初回fw変更時のみcores3-ファームウェアのビルドと書き込み) を参照してください。
+> また、図解入りのユーザーマニュアルは [docs/html_user_guide/stackchan_onsite_guide.html](docs/html_user_guide/stackchan_onsite_guide.html)（現地ホスト向け）および [docs/html_user_guide/stackchan_remote_guide.html](docs/html_user_guide/stackchan_remote_guide.html)（遠隔参加者向け）をブラウザで開いて閲覧できます。
 
 ### 1. クローンと Python 環境構築
 ```powershell
@@ -89,7 +95,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install pyvirtualcam
 ```
 
-OBS Studio の導入・仮想カメラ登録・Discord Bot の作成／既存サーバーへの招待・`DISCORD_BOT_TOKEN` の Windows ユーザー環境変数設定（推奨ハイブリッド構成）の詳細は **[docs/setup_guide.md](docs/setup_guide.md)** を参照してください。
+OBS Studio の導入・仮想カメラ登録・Discord Bot の作成／既存サーバーへの招待・`DISCORD_BOT_TOKEN` の Windows ユーザー環境変数設定（推奨ハイブリッド構成）の詳細は **[docs/md_manual/setup_guide.md](docs/md_manual/setup_guide.md)** を参照してください。
 
 ### 2. Stage 1：ローカル検証（PC ＋ USB接続ｽﾀｯｸﾁｬﾝのみ）
 ```powershell
@@ -104,7 +110,7 @@ cd stackchan-telepresence-system\pc
 # 対話型ローカル検証コンソール（キーボードで首振り・モード切替・映像確認）
 .\.venv\Scripts\python.exe -m telepresence local --synthetic-audio
 ```
-詳細は [docs/verification_stage1_local.md](docs/verification_stage1_local.md) を参照してください。
+詳細は [docs/md_manual/verification_stage1_local.md](docs/md_manual/verification_stage1_local.md) を参照してください。
 
 ### 3. Stage 2：Web会議連携（Discord BotボタンUI ＋ OBS Virtual Camera）
 ```powershell
@@ -119,7 +125,7 @@ cd stackchan-telepresence-system\pc
 # Bot 操作だけ先にテストカードで確認したい場合
 .\.venv\Scripts\python.exe -m telepresence discord --video-source testcard
 ```
-Discord チャンネルで `/stackchan` を実行すると、上下左右（固定 15°/10°）・`正面` 復帰・3 つの専用表示モードボタン（`表示モード：ｽﾀｯｸﾁｬﾝの顔`／`表示モード：カメラ映像（そのまま）`／`表示モード：カメラ映像（プライバシー保護）`、選択中は緑ハイライト＆CoreS3 タッチ切替時も自動同期）・6 表情切替（通常／うれしい／おどろき／怒った／かなしい／ぎもん）の 18 ボタン操作パネルと、直下にサブパネル（`✨ キラキラ` LED バー点灯トグル、`🕺 ドパガキダンス` 138 BPM パーティーダンストグル）が表示されます。複数人会議での運用パターン（オープン操作／ロール制限／スピーカービュー連携）、スマホ（Android / iPhone）参加時のコツ、Google Meet / Jitsi 併用手順は [docs/verification_stage2_discord.md](docs/verification_stage2_discord.md) を、既存サーバーへの Bot 招待 3 パターンは [docs/setup_guide.md §4.3](docs/setup_guide.md#43-既存共有サーバーへ-bot-を招待する手順権限に応じた-3-パターン) を参照してください。
+Discord チャンネルで `/stackchan` を実行すると、上下左右（固定 15°/10°）・`正面` 復帰・3 つの専用表示モードボタン（`表示モード：ｽﾀｯｸﾁｬﾝの顔`／`表示モード：カメラ映像（そのまま）`／`表示モード：カメラ映像（プライバシー保護）`、選択中は緑ハイライト＆CoreS3 タッチ切替時も自動同期）・6 表情切替（通常／うれしい／おどろき／怒った／かなしい／ぎもん）の 18 ボタン操作パネル（バッテリー残量表示付き）と、直下にサブパネル（`✨ キラキラ` LED バー点灯トグル、`🕺 ドパガキダンス` 138 BPM パーティーダンストグル、4 段階音量ボタン `🔇 ミュート`／`🔉 小`／`🔊 中`／`📢 大`）が表示されます。複数人会議での運用パターン（オープン操作／ロール制限／スピーカービュー連携）、スマホ（Android / iPhone）参加時のコツ、Google Meet / Jitsi 併用手順は [docs/md_manual/verification_stage2_discord.md](docs/md_manual/verification_stage2_discord.md) を、既存サーバーへの Bot 招待 3 パターンは [docs/md_manual/setup_guide.md §4.3](docs/md_manual/setup_guide.md#43-既存共有サーバーへ-bot-を招待する手順権限に応じた-3-パターン) を参照してください。
 
 ---
 
