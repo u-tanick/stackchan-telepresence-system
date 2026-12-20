@@ -326,6 +326,25 @@ void Protocol::dispatch_frame(std::uint8_t type, std::uint8_t flags, std::uint16
         }
         break;
     }
+    case MsgType::ExpressionPopup: {
+        if (len < 1) break;
+        const std::uint8_t expr =
+            (payload[0] <= static_cast<std::uint8_t>(Expression::Doubt))
+                ? payload[0]
+                : static_cast<std::uint8_t>(Expression::Neutral);
+        std::uint16_t dur_ms = 2600;
+        if (len >= 3) {
+            const std::uint16_t req = read_u16_le(payload + 1);
+            if (req > 0) {
+                dur_ms = static_cast<std::uint16_t>(std::clamp<int>(req, 500, 10000));
+            }
+        }
+        state_->expression.store(expr, std::memory_order_relaxed);
+        state_->expr_popup_expr.store(expr, std::memory_order_relaxed);
+        state_->expr_popup_duration_ms.store(dur_ms, std::memory_order_relaxed);
+        state_->expr_popup_seq.fetch_add(1, std::memory_order_release);
+        break;
+    }
     case MsgType::CameraCtrl: {
         if (len < 3) break;
         state_->camera_enabled.store(payload[0] != 0, std::memory_order_relaxed);

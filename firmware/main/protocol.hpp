@@ -17,6 +17,7 @@ enum class MsgType : std::uint8_t {
     SetMode = 0x20,
     LipSync = 0x21,
     VideoFrame = 0x22,
+    ExpressionPopup = 0x23,
     CameraCtrl = 0x30,
     Beep = 0x31,
     LedCtrl = 0x32,

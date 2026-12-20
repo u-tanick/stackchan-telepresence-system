@@ -332,3 +332,25 @@ def test_volume_ctrl_encode_and_parse_roundtrip():
     assert frames[0].msg_type == MsgType.VOLUME_CTRL
     assert frames[0].payload == bytes([215, VOLUME_FLAG_SAMPLE])
     assert parser.crc_errors == 0
+
+
+def test_expression_popup_encode_and_parse_roundtrip():
+    from telepresence.protocol import DEFAULT_EXPRESSION_POPUP_MS, payload_expression_popup
+
+    assert payload_expression_popup(Expression.HAPPY) == struct.pack(
+        "<BH", Expression.HAPPY, DEFAULT_EXPRESSION_POPUP_MS
+    )
+    assert payload_expression_popup(Expression.NEUTRAL, 0) == struct.pack("<BH", 0, 0)
+    assert payload_expression_popup(Expression.DOUBT, 20000) == struct.pack(
+        "<BH", Expression.DOUBT, 10000
+    )
+
+    parser = FrameParser()
+    raw = encode_frame(
+        MsgType.EXPRESSION_POPUP, payload_expression_popup(Expression.SURPRISED, 2600), seq=11
+    )
+    frames = parser.feed(raw)
+    assert len(frames) == 1
+    assert frames[0].msg_type == MsgType.EXPRESSION_POPUP
+    assert struct.unpack("<BH", frames[0].payload) == (Expression.SURPRISED, 2600)
+    assert parser.crc_errors == 0

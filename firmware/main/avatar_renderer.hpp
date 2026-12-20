@@ -13,6 +13,8 @@ public:
                 Expression expr, float gaze_x, float gaze_y, bool usb_connected);
     void render_dance(M5Canvas& canvas, std::uint32_t now_ms, std::uint32_t dance_elapsed_ms,
                       bool usb_connected);
+    static void render_expression_popup(M5Canvas& canvas, Expression expr,
+                                        std::uint32_t elapsed_ms, std::uint32_t duration_ms);
 
 private:
     float smooth_mouth_ = 0.0f;

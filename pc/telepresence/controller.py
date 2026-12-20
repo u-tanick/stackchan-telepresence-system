@@ -123,6 +123,8 @@ class TelepresenceBridge:
 
     def set_expression(self, expr: Expression) -> None:
         self._expression = expr
+        if self.device.connected:
+            self.device.send_expression_popup(expr)
 
     @property
     def led_rainbow(self) -> bool:

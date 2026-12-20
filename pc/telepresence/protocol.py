@@ -23,6 +23,7 @@ class MsgType(IntEnum):
     SET_MODE = 0x20
     LIP_SYNC = 0x21
     VIDEO_FRAME = 0x22
+    EXPRESSION_POPUP = 0x23
     CAMERA_CTRL = 0x30
     BEEP = 0x31
     LED_CTRL = 0x32
@@ -92,6 +93,7 @@ class LedMode(IntEnum):
 DEFAULT_LED_BRIGHTNESS = 100
 DANCE_FLAG_SOUND = 0x01
 VOLUME_FLAG_SAMPLE = 0x01
+DEFAULT_EXPRESSION_POPUP_MS = 2600
 
 
 class VolumeLevel(IntEnum):
@@ -300,6 +302,13 @@ def payload_volume_ctrl(volume: int, play_sample: bool = True) -> bytes:
     v = max(0, min(255, int(volume)))
     flags = VOLUME_FLAG_SAMPLE if (play_sample and v > 0) else 0
     return struct.pack("<BB", v, flags)
+
+
+def payload_expression_popup(
+    expression: Expression, duration_ms: int = DEFAULT_EXPRESSION_POPUP_MS
+) -> bytes:
+    dur = max(0, min(10000, int(duration_ms)))
+    return struct.pack("<BH", int(expression), dur)
 
 
 # --- Payload decoders (CoreS3 -> PC) ---

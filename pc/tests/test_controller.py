@@ -45,6 +45,7 @@ class FakeDevice:
         self.led_calls = []
         self.dance_calls = []
         self.volume_calls = []
+        self.expression_popup_calls = []
 
     @property
     def state(self) -> DeviceState:
@@ -81,6 +82,10 @@ class FakeDevice:
 
     def set_volume(self, volume: int, play_sample: bool = True) -> bool:
         self.volume_calls.append((volume, play_sample))
+        return True
+
+    def send_expression_popup(self, expression: Expression, duration_ms: int = 2600) -> bool:
+        self.expression_popup_calls.append((expression, duration_ms))
         return True
 
 
@@ -435,3 +440,23 @@ def test_bridge_volume_presets_and_reconnect_sync():
         assert dev.volume_calls == [(VOLUME_LEVEL_VALUES[VolumeLevel.HIGH], False)]
     finally:
         bridge.stop()
+
+
+def test_bridge_set_expression_triggers_popup_in_video_and_privacy_modes():
+    dev = FakeDevice()
+    dev._state.display_mode = DisplayMode.VIDEO_PRIVACY
+    bridge = TelepresenceBridge(
+        device=dev,
+        audio_meter=FakeAudio(0.0),
+        video_source=TestCardSource(),
+    )
+    bridge.set_expression(Expression.HAPPY)
+    bridge.set_expression(Expression.HAPPY)
+    bridge.set_expression(Expression.NEUTRAL)
+
+    assert [e for e, _ in dev.expression_popup_calls] == [
+        Expression.HAPPY,
+        Expression.HAPPY,
+        Expression.NEUTRAL,
+    ]
+    assert bridge.expression == Expression.NEUTRAL

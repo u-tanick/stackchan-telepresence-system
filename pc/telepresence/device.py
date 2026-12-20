@@ -11,6 +11,7 @@ import serial
 from serial.tools import list_ports
 
 from .protocol import (
+    DEFAULT_EXPRESSION_POPUP_MS,
     DEFAULT_LED_BRIGHTNESS,
     DeviceState,
     DisplayMode,
@@ -28,6 +29,7 @@ from .protocol import (
     payload_beep,
     payload_camera_ctrl,
     payload_dance_ctrl,
+    payload_expression_popup,
     payload_hello,
     payload_led_ctrl,
     payload_lip_sync,
@@ -188,6 +190,14 @@ class StackchanDevice:
     def send_video_frame(self, jpeg_bytes: bytes, privacy: bool = False) -> bool:
         flags = VIDEO_FLAG_PRIVACY if privacy else 0
         return self._send(MsgType.VIDEO_FRAME, jpeg_bytes, flags=flags)
+
+    def send_expression_popup(
+        self, expression: Expression, duration_ms: int = DEFAULT_EXPRESSION_POPUP_MS
+    ) -> bool:
+        return self._send(
+            MsgType.EXPRESSION_POPUP,
+            payload_expression_popup(expression, duration_ms=duration_ms),
+        )
 
     def set_camera(self, enable: bool, fps_max: int = 8, quality: int = 70) -> bool:
         return self._send(MsgType.CAMERA_CTRL, payload_camera_ctrl(enable, fps_max, quality))

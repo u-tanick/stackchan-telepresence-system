@@ -79,6 +79,11 @@ struct SharedState {
     std::atomic<std::uint8_t> expression{static_cast<std::uint8_t>(Expression::Neutral)};
     std::atomic<std::uint32_t> last_lip_sync_ms{0};
 
+    // Centered expression reaction popup overlay (for VIDEO / VIDEO_PRIVACY modes)
+    std::atomic<std::uint8_t> expr_popup_expr{static_cast<std::uint8_t>(Expression::Neutral)};
+    std::atomic<std::uint16_t> expr_popup_duration_ms{2600};
+    std::atomic<std::uint32_t> expr_popup_seq{0};
+
     // Connection liveness
     std::atomic<std::uint32_t> last_pc_rx_ms{0};
 

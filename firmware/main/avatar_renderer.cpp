@@ -453,4 +453,184 @@ void AvatarRenderer::render_dance(M5Canvas& canvas, std::uint32_t /*now_ms*/,
     canvas.fillCircle(308, 12, 4, dot_col);
 }
 
+void AvatarRenderer::render_expression_popup(M5Canvas& canvas, Expression expr,
+                                             std::uint32_t elapsed_ms, std::uint32_t duration_ms)
+{
+    if (expr == Expression::Neutral || expr == Expression::Sleepy || duration_ms == 0 ||
+        elapsed_ms >= duration_ms) {
+        return;
+    }
+
+    // Smooth pop-in -> gentle breathing hold -> shrink pop-out envelope
+    float s = 1.0f;
+    constexpr std::uint32_t kPopInPeakMs = 115;
+    constexpr std::uint32_t kPopInEndMs = 190;
+    constexpr std::uint32_t kPopOutMs = 260;
+
+    if (elapsed_ms < kPopInPeakMs) {
+        const float t = static_cast<float>(elapsed_ms) / static_cast<float>(kPopInPeakMs);
+        const float ease = 1.0f - (1.0f - t) * (1.0f - t);
+        s = 0.40f + 0.72f * ease; // 0.40 -> 1.12
+    } else if (elapsed_ms < kPopInEndMs) {
+        const float t = static_cast<float>(elapsed_ms - kPopInPeakMs) /
+                        static_cast<float>(kPopInEndMs - kPopInPeakMs);
+        s = 1.12f - 0.12f * t; // 1.12 -> 1.00
+    } else if (duration_ms > kPopOutMs && elapsed_ms > (duration_ms - kPopOutMs)) {
+        const float rem = static_cast<float>(duration_ms - elapsed_ms) /
+                          static_cast<float>(kPopOutMs);
+        s = 0.25f + 0.75f * (rem * rem); // 1.00 -> 0.25
+    } else {
+        const float phase = static_cast<float>(elapsed_ms - kPopInEndMs) * 0.0075f;
+        s = 1.0f + 0.045f * std::sin(phase);
+    }
+
+    const int w = canvas.width();
+    const int h = canvas.height();
+    const int cx = w / 2;
+    const int cy = h / 2;
+
+    std::uint16_t accent = canvas.color565(255, 255, 255);
+    switch (expr) {
+    case Expression::Happy:
+        accent = canvas.color565(255, 100, 140);
+        break;
+    case Expression::Surprised:
+        accent = canvas.color565(255, 220, 60);
+        break;
+    case Expression::Angry:
+        accent = canvas.color565(255, 95, 95);
+        break;
+    case Expression::Sad:
+        accent = canvas.color565(115, 190, 255);
+        break;
+    case Expression::Doubt:
+        accent = canvas.color565(130, 215, 255);
+        break;
+    default:
+        return;
+    }
+
+    // Translucent dark circular backdrop blended directly onto the RGB565 canvas so the
+    // video / privacy mosaic softly peeks through while keeping high icon contrast.
+    const int badge_r = std::clamp(static_cast<int>(std::lround(68.0f * s)), 16, 92);
+    auto* buf = static_cast<std::uint16_t*>(canvas.getBuffer());
+    if (buf != nullptr && w > 0 && h > 0) {
+        const int y0 = std::max(0, cy - badge_r);
+        const int y1 = std::min(h - 1, cy + badge_r);
+        const int r2 = badge_r * badge_r;
+        for (int y = y0; y <= y1; ++y) {
+            const int dy = y - cy;
+            const int dx_max = static_cast<int>(std::sqrt(static_cast<float>(r2 - dy * dy)));
+            const int x0 = std::max(0, cx - dx_max);
+            const int x1 = std::min(w - 1, cx + dx_max);
+            std::uint16_t* row = buf + static_cast<std::size_t>(y) * static_cast<std::size_t>(w);
+            for (int x = x0; x <= x1; ++x) {
+                const std::uint16_t v = static_cast<std::uint16_t>((row[x] >> 8) | (row[x] << 8));
+                const std::uint16_t d = static_cast<std::uint16_t>((v >> 2) & 0x39E7u);
+                row[x] = static_cast<std::uint16_t>((d >> 8) | (d << 8));
+            }
+        }
+    }
+    canvas.drawCircle(cx, cy, badge_r, accent);
+    if (badge_r > 2) {
+        canvas.drawCircle(cx, cy, badge_r - 1, accent);
+    }
+
+    // Large centered vector expression mark matching Face mode's corner icons
+    switch (expr) {
+    case Expression::Happy: {
+        // Pulsing vector heart mark
+        const int hx = cx;
+        const int hy = cy - static_cast<int>(std::lround(4.0f * s));
+        const float r = 34.0f * s;
+        const int lobe_r = std::max(2, static_cast<int>(std::lround(r * 0.56f)));
+        const int lobe_dx = std::max(1, static_cast<int>(std::lround(r * 0.52f)));
+        const int lobe_dy = static_cast<int>(std::lround(r * 0.25f));
+        const int tang_dx = lobe_dx + static_cast<int>(std::lround(lobe_r * 0.72f));
+        const int tang_y = hy - lobe_dy + static_cast<int>(std::lround(lobe_r * 0.72f));
+        const int tip_y = hy + static_cast<int>(std::lround(r * 1.15f));
+        canvas.fillCircle(hx - lobe_dx, hy - lobe_dy, lobe_r, accent);
+        canvas.fillCircle(hx + lobe_dx, hy - lobe_dy, lobe_r, accent);
+        canvas.fillTriangle(hx - lobe_dx, hy - lobe_dy, hx + lobe_dx, hy - lobe_dy, hx, tip_y,
+                            accent);
+        canvas.fillTriangle(hx - tang_dx, tang_y, hx + tang_dx, tang_y, hx, tip_y, accent);
+        break;
+    }
+    case Expression::Surprised: {
+        // Bold double exclamation mark (`!!`)
+        const int dx = std::max(4, static_cast<int>(std::lround(20.0f * s)));
+        const int top_y = cy - static_cast<int>(std::lround(34.0f * s));
+        const int bot_y = cy + static_cast<int>(std::lround(12.0f * s));
+        const int dot_y = cy + static_cast<int>(std::lround(31.0f * s));
+        const int top_r = std::max(2, static_cast<int>(std::lround(9.0f * s)));
+        const int bot_r = std::max(1, static_cast<int>(std::lround(4.5f * s)));
+        const int dot_r = std::max(2, static_cast<int>(std::lround(8.5f * s)));
+        for (int bx : {cx - dx, cx + dx}) {
+            canvas.fillCircle(bx, top_y, top_r, accent);
+            canvas.fillTriangle(bx - top_r, top_y, bx + top_r, top_y, bx - bot_r, bot_y, accent);
+            canvas.fillTriangle(bx + top_r, top_y, bx + bot_r, bot_y, bx - bot_r, bot_y, accent);
+            canvas.fillCircle(bx, bot_y, bot_r, accent);
+            canvas.fillCircle(bx, dot_y, dot_r, accent);
+        }
+        break;
+    }
+    case Expression::Angry: {
+        // Classic Stack-chan `#` anger mark (open center preserves translucent backdrop)
+        const int rr = std::max(8, static_cast<int>(std::lround(36.0f * s)));
+        const int half_bar = std::max(4, static_cast<int>(std::lround(15.0f * s)));
+        const int stroke = std::max(2, static_cast<int>(std::lround(6.5f * s)));
+        // Two parallel vertical bars
+        canvas.fillRect(cx - half_bar, cy - rr, stroke, rr * 2, accent);
+        canvas.fillRect(cx + half_bar - stroke, cy - rr, stroke, rr * 2, accent);
+        // Two parallel horizontal bars
+        canvas.fillRect(cx - rr, cy - half_bar, rr * 2, stroke, accent);
+        canvas.fillRect(cx - rr, cy + half_bar - stroke, rr * 2, stroke, accent);
+        break;
+    }
+    case Expression::Sad: {
+        // Classic Stack-chan 3 vertical gloom bars of increasing length (h/2, 3h/4, h)
+        const int bar_h = std::max(12, static_cast<int>(std::lround(74.0f * s)));
+        const int bar_w = std::max(2, static_cast<int>(std::lround(9.0f * s)));
+        const int dx = std::max(6, static_cast<int>(std::lround(26.0f * s)));
+        const int top_y = cy - bar_h / 2;
+        canvas.fillRect(cx - dx - bar_w / 2, top_y, bar_w, bar_h / 2, accent);
+        canvas.fillRect(cx - bar_w / 2, top_y, bar_w, (bar_h * 3) / 4, accent);
+        canvas.fillRect(cx + dx - bar_w / 2, top_y, bar_w, bar_h, accent);
+        break;
+    }
+    case Expression::Doubt: {
+        // Clean vector question mark (`?`)
+        const int qx = cx;
+        const int top_cy = cy - static_cast<int>(std::lround(16.0f * s));
+        const int outer_r = std::max(6, static_cast<int>(std::lround(26.0f * s)));
+        const int inner_r = std::max(3, static_cast<int>(std::lround(14.0f * s)));
+        const int stem_w = std::max(3, static_cast<int>(std::lround(12.0f * s)));
+        const int cap_r = std::max(2, stem_w / 2);
+        const int neck_y = top_cy + static_cast<int>(std::lround(26.0f * s));
+        const int stem_h = std::max(4, static_cast<int>(std::lround(16.0f * s)));
+        const int dot_y = top_cy + static_cast<int>(std::lround(56.0f * s));
+        const int dot_r = std::max(2, static_cast<int>(std::lround(7.5f * s)));
+
+        canvas.fillArc(qx, top_cy, outer_r, inner_r, 185.0f, 50.0f, accent);
+        canvas.fillCircle(qx - (outer_r + inner_r) / 2, top_cy - 1, cap_r, accent);
+        const int right_x = qx + static_cast<int>(std::lround((outer_r + inner_r) * 0.32f));
+        const int right_y = top_cy + static_cast<int>(std::lround((outer_r + inner_r) * 0.38f));
+        canvas.fillCircle(right_x, right_y, cap_r, accent);
+        canvas.fillTriangle(right_x + cap_r / 2, right_y + cap_r / 2,
+                            right_x - cap_r / 2, right_y - cap_r / 2,
+                            qx + stem_w / 2, neck_y, accent);
+        canvas.fillTriangle(right_x - cap_r / 2, right_y - cap_r / 2,
+                            qx + stem_w / 2, neck_y,
+                            qx - stem_w / 2, neck_y - cap_r, accent);
+        canvas.fillCircle(qx, neck_y, cap_r, accent);
+        canvas.fillRoundRect(qx - stem_w / 2, neck_y - cap_r / 2, stem_w, stem_h, cap_r / 2,
+                             accent);
+        canvas.fillCircle(qx, dot_y, dot_r, accent);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
 } // namespace telepresence

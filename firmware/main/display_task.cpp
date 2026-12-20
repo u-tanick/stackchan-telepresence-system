@@ -384,6 +384,13 @@ void display_task_entry(void* arg)
     std::uint32_t toast_until_ms = 0;
     DisplayMode toast_mode = DisplayMode::Face;
 
+    // Video/Privacy centered expression reaction popup overlay
+    std::uint32_t last_expr_popup_seq = st->expr_popup_seq.load(std::memory_order_acquire);
+    Expression popup_expr = Expression::Neutral;
+    std::uint32_t popup_start_ms = 0;
+    std::uint32_t popup_duration_ms = 0;
+    std::uint32_t popup_until_ms = 0;
+
     // Periodic battery refresh
     std::uint32_t next_battery_ms = 0;
 
@@ -672,9 +679,33 @@ void display_task_entry(void* arg)
         if (mode != last_rendered_mode) {
             last_rendered_mode = mode;
             has_decoded_video = false;
+            popup_until_ms = 0;
             if (has_video_canvas) {
                 video_canvas.fillScreen(TFT_BLACK);
             }
+        }
+
+        // Consume expression popup triggers (only display in VIDEO / VIDEO_PRIVACY modes;
+        // Neutral clears any active popup and shows nothing).
+        const std::uint32_t cur_popup_seq = st->expr_popup_seq.load(std::memory_order_acquire);
+        if (cur_popup_seq != last_expr_popup_seq) {
+            last_expr_popup_seq = cur_popup_seq;
+            const auto req_expr =
+                static_cast<Expression>(st->expr_popup_expr.load(std::memory_order_relaxed));
+            const std::uint16_t req_dur =
+                st->expr_popup_duration_ms.load(std::memory_order_relaxed);
+            if (!dance_now && is_video_mode(mode) && req_expr != Expression::Neutral &&
+                req_expr != Expression::Sleepy) {
+                popup_expr = req_expr;
+                popup_start_ms = now;
+                popup_duration_ms = (req_dur >= 500 && req_dur <= 10000) ? req_dur : 2600u;
+                popup_until_ms = now + popup_duration_ms;
+            } else {
+                popup_until_ms = 0;
+            }
+        }
+        if (dance_now || !is_video_mode(mode)) {
+            popup_until_ms = 0;
         }
 
         const std::uint32_t last_rx = st->last_pc_rx_ms.load(std::memory_order_relaxed);
@@ -722,6 +753,12 @@ void display_task_entry(void* arg)
                 video_canvas.pushSprite(&canvas, 0, 0);
             } else {
                 draw_video_waiting(canvas, mode, usb_connected, yaw_deg, pitch_deg);
+            }
+
+            // Centered expression icon popup layered cleanly over video / privacy mosaic
+            if (now < popup_until_ms && popup_duration_ms > 0) {
+                AvatarRenderer::render_expression_popup(canvas, popup_expr, now - popup_start_ms,
+                                                        popup_duration_ms);
             }
         }
 
