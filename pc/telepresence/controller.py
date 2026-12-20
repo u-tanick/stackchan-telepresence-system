@@ -60,6 +60,7 @@ class TelepresenceBridge:
         self._led_brightness = DEFAULT_LED_BRIGHTNESS
         self._dance_active = False
         self._dance_sound = True
+        self._camera_wanted = False
         self._last_mouth_level = 0.0
         self._video_tx_count = 0
         self._privacy_video_tx_count = 0
@@ -68,6 +69,7 @@ class TelepresenceBridge:
 
         self.device.on_camera_frame = self._on_camera_frame
         self.device.on_mode_changed = self._on_mode_changed
+        self.device.on_connected = self._on_device_connected
 
     @property
     def state(self) -> DeviceState:
@@ -143,6 +145,7 @@ class TelepresenceBridge:
         if self._running:
             return
         self._running = True
+        self._camera_wanted = bool(enable_camera)
         self.device.start()
         # Synchronize initial state & enable camera streaming
         st = self.device.wait_for_state(timeout=2.5)
@@ -202,6 +205,20 @@ class TelepresenceBridge:
 
         if self.virtual_cam is not None and self.virtual_cam.active:
             self.virtual_cam.send_bgr(bgr)
+
+    def _on_device_connected(self) -> None:
+        """Re-sync dance / LED / camera state after a serial reconnect."""
+        if not self._running:
+            return
+        # Always push explicit dance state on reconnect (especially OFF so a post-drop
+        # reconnect guarantees CoreS3 stops dancing).
+        self.device.set_dance(self._dance_active, sound=self._dance_sound)
+        mode = LedMode.RAINBOW if self._led_rainbow else LedMode.OFF
+        self.device.set_led(mode, self._led_brightness)
+        if self._camera_wanted:
+            self.device.set_camera(
+                True, fps_max=self.camera_fps, quality=self.camera_quality
+            )
 
     def _on_mode_changed(self, mode: DisplayMode, source: int) -> None:
         src_name = "CoreS3 touch menu" if source == 0 else "PC command"

@@ -364,3 +364,25 @@ def test_bridge_set_dance_and_auto_stop_on_bridge_stop():
     bridge.stop()
     assert bridge.dance_active is False
     assert dev.dance_calls[-1] == (False, False)
+
+
+def test_bridge_resyncs_dance_and_led_on_device_reconnect():
+    dev = FakeDevice()
+    bridge = TelepresenceBridge(
+        device=dev,
+        audio_meter=FakeAudio(0.0),
+        video_source=TestCardSource(),
+    )
+    bridge.start(enable_camera=True)
+    try:
+        dev.dance_calls.clear()
+        dev.led_calls.clear()
+        # Simulate USB reconnect while bridge has dance OFF and LED ON
+        bridge.set_led_rainbow(True)
+        dev.dance_calls.clear()
+        dev.led_calls.clear()
+        dev.on_connected()
+        assert dev.dance_calls == [(False, True)]
+        assert dev.led_calls == [(LedMode.RAINBOW, DEFAULT_LED_BRIGHTNESS)]
+    finally:
+        bridge.stop()

@@ -90,6 +90,7 @@ class StackchanDevice:
         self.on_mode_changed: Optional[Callable[[DisplayMode, int], None]] = None
         self.on_camera_frame: Optional[Callable[[int, int, bytes], None]] = None
         self.on_log: Optional[Callable[[str], None]] = None
+        self.on_connected: Optional[Callable[[], None]] = None
 
     @property
     def connected(self) -> bool:
@@ -225,6 +226,11 @@ class StackchanDevice:
             logger.info("Opened Stack-chan serial port %s", port)
             # Synchronize initial state on connect/reconnect
             self.send_hello()
+            if self.on_connected is not None:
+                try:
+                    self.on_connected()
+                except Exception as exc:
+                    logger.warning("on_connected callback error: %s", exc)
             return True
         except Exception as exc:
             logger.debug("Failed to open serial port %s: %s", port, exc)
@@ -279,7 +285,7 @@ class StackchanDevice:
             except Exception as exc:
                 logger.warning("Serial read error on %s: %s", self.port, exc)
                 self._close_port()
-                time.sleep(0.5)
+                time.sleep(1.0)
                 continue
 
             if chunk:
@@ -287,9 +293,9 @@ class StackchanDevice:
                 for frame in self._parser.feed(chunk):
                     self._handle_frame(frame)
 
-            # Periodic keepalive ping every 4 seconds so firmware knows PC is alive
+            # Periodic keepalive ping every 1.5 seconds so firmware's 5s USB-loss failsafe stays fed
             now = time.monotonic()
-            if now - last_keepalive >= 4.0:
+            if now - last_keepalive >= 1.5:
                 last_keepalive = now
                 self._send(MsgType.PING, payload_ping(int(now * 1000) & 0xFFFFFFFF))
 

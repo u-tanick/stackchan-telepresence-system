@@ -28,6 +28,7 @@ constexpr std::uint32_t kLedRainbowPeriodMs = 45; // ~22 Hz smooth flowing rainb
 constexpr std::uint32_t kDanceLedPeriodMs = 50;   // ~20 Hz dance strobe (friendly to PY32/I2C)
 constexpr std::uint32_t kDanceBeatMs = 435;       // 138 BPM
 constexpr std::uint32_t kDanceEighthMs = 217;     // Eighth-note step (~138 BPM)
+constexpr std::uint32_t kDanceUsbTimeoutMs = 5000;// Auto-stop dance if PC USB link drops
 constexpr std::uint8_t kNormalSpeakerVol = 128;
 constexpr std::uint8_t kDanceSpeakerVol = 155;
 
@@ -430,6 +431,18 @@ void display_task_entry(void* arg)
         const std::uint32_t dance_start = st->dance_start_ms.load(std::memory_order_relaxed);
         const std::uint32_t dance_elapsed =
             (dance_now && now >= dance_start) ? (now - dance_start) : 0u;
+
+        // USB disconnect failsafe: if PC communication stalls for >= 5s while dancing,
+        // stop dance automatically so the robot can never get stuck dancing after a USB drop.
+        if (dance_now) {
+            const std::uint32_t last_rx_dance = st->last_pc_rx_ms.load(std::memory_order_relaxed);
+            if (last_rx_dance != 0u && (now - last_rx_dance) >= kDanceUsbTimeoutMs) {
+                ESP_LOGW(kTag, "Dance auto-stopped (PC USB link idle >= %lums)",
+                         static_cast<unsigned long>(kDanceUsbTimeoutMs));
+                st->dance_active.store(false, std::memory_order_release);
+                dance_now = false;
+            }
+        }
 
         // Touch handling: tapping CoreS3 screen during dance stops dance cleanly so user is never stuck
         const auto td = M5.Touch.getDetail();
