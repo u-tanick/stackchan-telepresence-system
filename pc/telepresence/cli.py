@@ -203,7 +203,8 @@ def cmd_verify_stage1(args: argparse.Namespace) -> int:
 
 
 def cmd_local(args: argparse.Namespace) -> int:
-    port = args.port or find_stackchan_port()
+    # Keep port=None when not explicitly pinned so auto-reconnect re-detects new COM numbers.
+    port = (args.port or "").strip() or None
     dev = StackchanDevice(port=port, auto_reconnect=True)
     audio = SystemAudioMeter()
     audio.synthetic = args.synthetic_audio
@@ -243,7 +244,9 @@ def cmd_discord(args: argparse.Namespace) -> int:
     allowed_channel = args.channel_id or (int(ch_env) if ch_env.isdigit() else None)
     allowed_role = args.role_id or (int(role_env) if role_env.isdigit() else None)
 
-    port = args.port or os.getenv("SERIAL_PORT", "").strip() or find_stackchan_port()
+    # Keep port=None when neither --port nor SERIAL_PORT is set so hot-swapping USB
+    # cables/ports re-detects the new COM number automatically on reconnect.
+    port = (args.port or "").strip() or os.getenv("SERIAL_PORT", "").strip() or None
     region_file = args.region_file or os.getenv("CAPTURE_REGION_FILE", "capture_region.json")
     enable_vcam = args.virtual_cam and (os.getenv("ENABLE_VIRTUAL_CAM", "1") != "0")
     cam_fps = int(os.getenv("CAMERA_FPS", str(args.camera_fps)))

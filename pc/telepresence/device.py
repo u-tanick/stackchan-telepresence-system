@@ -66,8 +66,9 @@ class StackchanDevice:
         baudrate: int = 921600,
         auto_reconnect: bool = True,
     ) -> None:
-        self.requested_port = port
-        self.port: Optional[str] = port
+        normalized_port = port.strip() if isinstance(port, str) and port.strip() else None
+        self.requested_port = normalized_port
+        self.port: Optional[str] = normalized_port
         self.baudrate = baudrate
         self.auto_reconnect = auto_reconnect
 
@@ -246,6 +247,7 @@ class StackchanDevice:
 
     def _close_port(self) -> None:
         self._connected = False
+        self.port = self.requested_port
         ser = self._ser
         self._ser = None
         if ser is not None:
