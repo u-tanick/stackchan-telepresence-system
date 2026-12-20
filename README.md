@@ -62,6 +62,7 @@ stackchan-telepresence-system/
 │   │   ├── discord_bot.py       # Stage 2 Discord Bot ボタン操作パネル
 │   │   ├── select_region.py     # 遠隔参加者映像の画面キャプチャ範囲選択ツール
 │   │   └── cli.py               # 統合 CLI (`probe`, `verify-stage1`, `local`, `discord`, `select-region`)
+│   ├── scripts/                 # 用途別 PowerShell 起動スクリプト (`start-discord.ps1` 等)
 │   └── tests/                   # pytest ユニットテスト
 └── docs/
     ├── protocol.md                  # USB バイナリプロトコル仕様 (STP v1)
