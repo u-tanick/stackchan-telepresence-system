@@ -327,7 +327,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e . --no-deps
 .\.venv\Scripts\python.exe -m pip install pyvirtualcam</div>
       <ol start="2">
-        <li><strong>OBS Studio</strong> をインストールし、仮想カメラ（OBS Virtual Camera）が利用可能な状態にします。</li>
+        <li><strong>OBS Studio</strong> をインストールし、初回のみ仮想カメラを一度開始→停止して登録したあと、<strong>OBS Studio 本体は終了</strong>しておきます。</li>
         <li>登録済みの Bot トークン（<code>DISCORD_BOT_TOKEN</code>）を <strong>Windows のユーザー環境変数</strong>（または <code>pc/.env</code>）に設定します。</li>
       </ol>
       <div class="ok">インストール完了後、この PowerShell ウィンドウは<strong>閉じてOK</strong>です。</div>
@@ -340,7 +340,7 @@ python -m venv .venv
       </div>
       <h2>② ｽﾀｯｸﾁｬﾝ接続とハードウェア確認</h2>
       <ol>
-        <li>ファームウェア書き込み済みの M5Stack CoreS3 を <strong>USB-C ケーブル1本</strong> で PC に接続します（給電＋通信兼用）。</li>
+        <li>ファームウェア書き込み済みのｽﾀｯｸﾁｬﾝを <strong>USB-C ケーブル1本</strong> で PC に接続します（充電＋通信を兼ねるため、<strong>足裏ベース側の USB-C ポート</strong>への接続を推奨。COM ポート番号は自動検出されます）。</li>
         <li>疎通確認および自動ハードウェア検証を実行します。</li>
       </ol>
       <div class="code-wrap">cd stackchan-telepresence-system\pc
@@ -385,13 +385,39 @@ python -m venv .venv
       <ol start="2">
         <li>Web会議ツール（Discord のボイスチャンネル、または Google Meet / Jitsi）側で以下を設定します。
           <ul>
-            <li><strong>カメラ：</strong><code>OBS Virtual Camera</code> を選択（CoreS3 内蔵 GC0308 カメラ映像が配信されます）。</li>
-            <li><strong>出力音声：</strong>PC の音声出力（WASAPI）に会議音声が出る状態にしておきます（顔モード時のリップシンクに使用）。</li>
+            <li><strong>カメラ：</strong><code>OBS Virtual Camera</code> を選択（PC 内蔵カメラや別の外付け Web カメラのままになっていないか確認してください）。</li>
+            <li><strong>出力音声：</strong><strong>特別な設定は不要</strong>です。普段どおり Windows の「既定のスピーカー」から会議音声が出ていれば、顔モード時に自動で口が動きます（リップシンク）。</li>
           </ul>
         </li>
         <li>Discord の対象チャンネルで <code>/stackchan</code> を実行し、操作パネルを表示しておきます。</li>
       </ol>
-      <div class="note">会議中は PC がスリープしない設定にしておくと安心です。現地でｽﾀｯｸﾁｬﾝの画面をタップしてモードを切り替えた場合も、Discord 側の緑ハイライトが自動同期されます。</div>
+    </section>
+
+    <section class="card">
+      <h2>⑤ 運用時の注意事項・トラブル対策</h2>
+
+      <h3>音声・リップシンク（口が動かないときの確認）</h3>
+      <p>Windows 標準の音声出力（WASAPI）から既定スピーカーの音量を自動取得しているため、通常は設定不要です。以下の2パターンだけ例外的に口が動かなくなります。</p>
+      <ul>
+        <li><strong>Windows の既定スピーカーと Web会議の出力先が別々になっている：</strong>たとえば Windows の既定は PC 内蔵スピーカーなのに、Google Meet / Jitsi 側だけ外付けスピーカーを指定している場合、口が反応しません。両方の出力先を同じスピーカーに揃えてください。</li>
+        <li><strong>Bot 起動後にスピーカー／イヤホンを抜き差しした：</strong>起動時に掴んだ出力デバイスを監視し続ける仕様のため、出力先を切り替えたあとは <code>.\scripts\start-discord.ps1</code> を一度再起動してください。</li>
+      </ul>
+
+      <h3>カメラ映像（OBS Virtual Camera）</h3>
+      <ul>
+        <li><strong>Web会議側のカメラ設定：</strong>Google Meet / Jitsi / Discord などのカメラ入力で、既存の Web カメラではなく <code>OBS Virtual Camera</code> を選択してください。</li>
+        <li><strong>OBS Studio 本体は閉じておく：</strong>OBS Studio が仮想カメラを起動したままだと Python 側と競合して映像が出力できません。普段の会議中は OBS Studio 本体を終了した状態にしてください。</li>
+      </ul>
+
+      <h3>USB 接続・給電・バッテリー</h3>
+      <ul>
+        <li><strong>足裏 USB-C ポートを推奨：</strong>CoreS3 側面ではなく足裏ベース側の USB-C ポートに繋ぐと、通信とあわせて本体充電も安定します。</li>
+        <li><strong>長時間の会議ではバッテリー残量に注意：</strong>PC の通常 USB ポート（5V / 500mA 前後）では、カメラ配信＋画面点灯＋サーボ待機中の消費が充電をわずかに上回ることがあります。残量が少ない状態から始めると通話中に電源が落ちるため、事前に <strong>5V/2A 以上の USB 充電器</strong>で充電しておくか、<strong>セルフパワー（AC 給電付き）USB ハブ</strong>経由で接続するのがおすすめです（残量は Discord の <code>/stackchan</code> パネルで確認できます）。</li>
+        <li><strong>ケーブルや USB ポートの変更：</strong>COM ポート番号は自動判定され、Bot 起動中に別の USB ポートへ挿し替えても自動再接続されます（設定の書き換えや再ビルドは不要です）。</li>
+      </ul>
+
+      <h3>その他の運用ポイント</h3>
+      <div class="note">会議中は PC がスリープしない設定にしておくと安心です。現地でｽﾀｯｸﾁｬﾝの画面をタップしてモード切替やダンス停止を行った場合も、Discord 側のボタン表示が自動同期されます。</div>
     </section>
 
     <footer>
