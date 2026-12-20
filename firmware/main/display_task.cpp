@@ -392,11 +392,12 @@ void display_task_entry(void* arg)
     std::uint32_t chime_step2_ms = 0;
     std::uint16_t chime_step2_freq = 0;
 
-    // M5_BASE 12-LED RGB bar (PY32 @ 0x6F) — initialized in BoardHal::begin() before tasks start
-    // and updated exclusively here in display_task so m5::In_I2C has a single runtime owner.
+    // M5_BASE 12-LED RGB bar & servo power (PY32 @ 0x6F) — initialized in BoardHal::begin()
+    // before tasks start and verified/updated exclusively here in display_task so m5::In_I2C
+    // has a single runtime owner.
     if (board != nullptr && board->has_led_bar()) {
-        if (!board->led_ensure_ready()) {
-            ESP_LOGW(kTag, "PY32 LED bar readiness check failed");
+        if (!board->ensure_py32_ready()) {
+            ESP_LOGW(kTag, "PY32 pin readiness check failed");
         }
     }
     LedMode prev_led_mode = LedMode::Off;
@@ -415,9 +416,12 @@ void display_task_entry(void* arg)
         // Poll M5 touch & buttons (uses m5::In_I2C safely — camera SCCB is idle)
         M5.update();
 
-        // Update battery every 5s
+        // Update battery and verify PY32 Pin 0 (servo power) / Pin 13 (LED) every 5s
         if (board != nullptr && now >= next_battery_ms) {
             st->battery_pct.store(board->read_battery_pct(), std::memory_order_relaxed);
+            if (board->has_led_bar()) {
+                (void)board->ensure_py32_ready();
+            }
             next_battery_ms = now + 5000;
         }
 
@@ -458,7 +462,7 @@ void display_task_entry(void* arg)
             last_dance_eighth = 0xFFFFFFFFu;
             next_dance_led_ms = 0;
             if (board != nullptr && board->has_led_bar()) {
-                (void)board->led_ensure_ready();
+                (void)board->ensure_py32_ready();
             }
             M5.Speaker.setVolume(kDanceSpeakerVol);
         } else if (!dance_now && prev_dance) {
@@ -523,7 +527,7 @@ void display_task_entry(void* arg)
                 if (cur_led_mode == LedMode::Rainbow) {
                     if (prev_led_mode != LedMode::Rainbow || now >= next_led_ms) {
                         if (prev_led_mode != LedMode::Rainbow) {
-                            (void)board->led_ensure_ready();
+                            (void)board->ensure_py32_ready();
                         }
                         const std::uint8_t brightness =
                             st->led_brightness.load(std::memory_order_relaxed);

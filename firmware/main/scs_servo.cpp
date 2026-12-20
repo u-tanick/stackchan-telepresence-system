@@ -192,28 +192,45 @@ void servo_task_entry(void* arg)
         return;
     }
 
-    // Wait briefly for servo power rail to stabilize
-    vTaskDelay(pdMS_TO_TICKS(150));
+    // Wait for M5Base servo power rail (PY32 Pin 0) to stabilize (~200ms per spec)
+    vTaskDelay(pdMS_TO_TICKS(250));
 
     bool yaw_ok = false;
     bool pitch_ok = false;
-    for (int i = 0; i < 3; ++i) {
+    auto probe_missing = [&](bool log_result) {
+        const bool prev_yaw = yaw_ok;
+        const bool prev_pitch = pitch_ok;
         if (!yaw_ok) yaw_ok = bus.ping(kYawId);
         if (!pitch_ok) pitch_ok = bus.ping(kPitchId);
-        if (yaw_ok && pitch_ok) break;
-        vTaskDelay(pdMS_TO_TICKS(80));
-    }
+        const bool any_now = yaw_ok || pitch_ok;
+        const bool prev_any = prev_yaw || prev_pitch;
+        st->servo_ok.store(any_now, std::memory_order_relaxed);
+        if (any_now != prev_any || yaw_ok != prev_yaw || pitch_ok != prev_pitch) {
+            st->state_notify_pending.store(true, std::memory_order_release);
+            log_result = true;
+        }
+        if (log_result) {
+            ESP_LOGI(kTag, "SCS0009 probe: yaw(id=1)=%s pitch(id=2)=%s",
+                     yaw_ok ? "OK" : "FAIL", pitch_ok ? "OK" : "FAIL");
+        }
+    };
 
-    const bool any_ok = yaw_ok || pitch_ok;
-    st->servo_ok.store(any_ok, std::memory_order_relaxed);
-    ESP_LOGI(kTag, "SCS0009 probe: yaw(id=1)=%s pitch(id=2)=%s",
-             yaw_ok ? "OK" : "FAIL", pitch_ok ? "OK" : "FAIL");
+    for (int i = 0; i < 6; ++i) {
+        probe_missing(false);
+        if (yaw_ok && pitch_ok) break;
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    probe_missing(true);
 
     std::uint16_t last_yaw_raw = 0xFFFF;
     std::uint16_t last_pitch_raw = 0xFFFF;
     bool torque_on = false;
     std::uint32_t release_at_ms = 0;
     bool prev_dance = false;
+    std::uint32_t next_reprobe_ms = now_ms() + 2000u;
+    std::uint32_t last_seen_cmd_ms = st->last_servo_cmd_ms.load(std::memory_order_relaxed);
+    std::uint8_t yaw_fail_streak = 0;
+    std::uint8_t pitch_fail_streak = 0;
 
     // 138 BPM (217ms per eighth-note) 16-beat (32-step) Dopagaki Dance choreography
     // Well within configured Yaw [-75..+75] and Pitch [-10..+90] limits.
@@ -242,12 +259,34 @@ void servo_task_entry(void* arg)
     for (;;) {
         const std::uint32_t now = now_ms();
         const bool dance_now = st->dance_active.load(std::memory_order_acquire);
+        const std::uint32_t cur_cmd_ms = st->last_servo_cmd_ms.load(std::memory_order_relaxed);
+        const bool new_pc_cmd = (cur_cmd_ms != last_seen_cmd_ms);
+        last_seen_cmd_ms = cur_cmd_ms;
 
+        // Force fresh torque enable + goal transmission when entering dance mode
+        if (!prev_dance && dance_now) {
+            torque_on = false;
+            last_yaw_raw = 0xFFFF;
+            last_pitch_raw = 0xFFFF;
+        }
         // Return smoothly to Home (0, 0) as soon as dance turns OFF
         if (prev_dance && !dance_now) {
             st->clamp_and_set_servo_target(0.0f, 0.0f, 220, now);
         }
+        const bool dance_started = (!prev_dance && dance_now);
         prev_dance = dance_now;
+
+        // Dynamically re-probe missing servos (e.g. after power switch ON, low-voltage
+        // recovery, or PY32 Pin 0 restore) so servo_ok never stays stuck false.
+        if ((!yaw_ok || !pitch_ok) && (dance_started || new_pc_cmd || now >= next_reprobe_ms)) {
+            probe_missing(false);
+            if (yaw_ok || pitch_ok) {
+                torque_on = false;
+                last_yaw_raw = 0xFFFF;
+                last_pitch_raw = 0xFFFF;
+            }
+            next_reprobe_ms = now + 2000u;
+        }
 
         // Auto-return to home failsafe if configured (paused while dancing)
         const std::uint16_t auto_home = st->auto_home_sec.load(std::memory_order_relaxed);
@@ -288,7 +327,7 @@ void servo_task_entry(void* arg)
         st->current_yaw_x10.store(static_cast<std::int16_t>(yaw_deg * 10.0f), std::memory_order_relaxed);
         st->current_pitch_x10.store(static_cast<std::int16_t>(pitch_deg * 10.0f), std::memory_order_relaxed);
 
-        if (!any_ok) {
+        if (!yaw_ok && !pitch_ok) {
             vTaskDelayUntil(&last_wake, kLoopPeriodTicks);
             continue;
         }
@@ -306,8 +345,8 @@ void servo_task_entry(void* arg)
 
         if (yaw_raw != last_yaw_raw || pitch_raw != last_pitch_raw) {
             if (!torque_on) {
-                if (yaw_ok) bus.enable_torque(kYawId, true);
-                if (pitch_ok) bus.enable_torque(kPitchId, true);
+                if (yaw_ok) (void)bus.enable_torque(kYawId, true);
+                if (pitch_ok) (void)bus.enable_torque(kPitchId, true);
                 torque_on = true;
             }
             std::uint32_t mv = kMinHoldMs;
@@ -315,22 +354,44 @@ void servo_task_entry(void* arg)
                 const std::uint32_t t =
                     (last_yaw_raw == 0xFFFF) ? kInitialMoveMs : estimate_move_ms(last_yaw_raw, yaw_raw, speed);
                 if (t > mv) mv = t;
-                bus.write_goal(kYawId, yaw_raw, 0, speed);
-                last_yaw_raw = yaw_raw;
+                if (bus.write_goal(kYawId, yaw_raw, 0, speed)) {
+                    last_yaw_raw = yaw_raw;
+                    yaw_fail_streak = 0;
+                } else {
+                    torque_on = false;
+                    if (++yaw_fail_streak >= 5u) {
+                        ESP_LOGW(kTag, "SCS0009 yaw(id=1) lost response -> will re-probe");
+                        yaw_ok = false;
+                        yaw_fail_streak = 0;
+                        st->servo_ok.store(yaw_ok || pitch_ok, std::memory_order_relaxed);
+                        st->state_notify_pending.store(true, std::memory_order_release);
+                    }
+                }
             }
             if (pitch_ok && pitch_raw != last_pitch_raw) {
                 const std::uint32_t t =
                     (last_pitch_raw == 0xFFFF) ? kInitialMoveMs : estimate_move_ms(last_pitch_raw, pitch_raw, speed);
                 if (t > mv) mv = t;
-                bus.write_goal(kPitchId, pitch_raw, 0, speed);
-                last_pitch_raw = pitch_raw;
+                if (bus.write_goal(kPitchId, pitch_raw, 0, speed)) {
+                    last_pitch_raw = pitch_raw;
+                    pitch_fail_streak = 0;
+                } else {
+                    torque_on = false;
+                    if (++pitch_fail_streak >= 5u) {
+                        ESP_LOGW(kTag, "SCS0009 pitch(id=2) lost response -> will re-probe");
+                        pitch_ok = false;
+                        pitch_fail_streak = 0;
+                        st->servo_ok.store(yaw_ok || pitch_ok, std::memory_order_relaxed);
+                        st->state_notify_pending.store(true, std::memory_order_release);
+                    }
+                }
             }
             release_at_ms = now + mv + kSettleMarginMs;
         } else if (!dance_now && torque_on && static_cast<std::int32_t>(now - release_at_ms) >= 0) {
             // Release torque once settled to eliminate idle servo buzz near microphones
             // (kept engaged during dance so choreography stays snappy)
-            if (yaw_ok) bus.enable_torque(kYawId, false);
-            if (pitch_ok) bus.enable_torque(kPitchId, false);
+            if (yaw_ok) (void)bus.enable_torque(kYawId, false);
+            if (pitch_ok) (void)bus.enable_torque(kPitchId, false);
             torque_on = false;
         }
 

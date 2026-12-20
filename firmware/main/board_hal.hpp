@@ -28,10 +28,10 @@ public:
     bool set_servo_power(bool on);
     std::int8_t read_battery_pct() const;
 
-    // PY32 RGB LED bar helpers — call exclusively from display_task (the sole runtime
-    // m5::In_I2C user) to avoid lgfx I2C mutex contention. Graceful no-op on TakaoBase.
+    // PY32 RGB LED bar & servo-power helpers — call exclusively from display_task (the sole
+    // runtime m5::In_I2C user) to avoid lgfx I2C mutex contention. Graceful no-op on TakaoBase.
     bool led_init();
-    bool led_ensure_ready();
+    bool ensure_py32_ready();
     bool led_write_rgb565_le(const std::uint8_t* data, std::size_t count);
     bool led_clear();
 

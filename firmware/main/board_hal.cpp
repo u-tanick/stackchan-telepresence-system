@@ -32,6 +32,7 @@ constexpr std::uint8_t kRegLedRamStart = 0x30;  // 2 bytes/LED RGB565 little-end
 constexpr std::uint8_t kLedCfgRefreshBit = 1u << 6;
 constexpr std::uint8_t kLedCfgCountMask = 0x3F;
 constexpr std::uint8_t kPinServoPowerEnable = 0;
+constexpr std::uint8_t kPinServoPowerMask = static_cast<std::uint8_t>(1u << (kPinServoPowerEnable & 0x7));
 constexpr std::uint8_t kPinRgbLed = 13;         // WS2812 data pin (bit 5 of high GPIO regs)
 constexpr std::uint8_t kPinRgbLedMask = static_cast<std::uint8_t>(1u << (kPinRgbLed & 0x7));
 
@@ -78,10 +79,11 @@ bool BoardHal::begin()
 
     if (has_py32_) {
         kind_ = BoardKind::M5Base;
-        // Configure servo power enable pin (Pin 0) and turn ON
+        // Configure servo power enable pin (Pin 0: Output, Pull-up, Push-pull) and turn ON
         py32_write_bit(kRegGpioModeLow, kRegGpioModeHigh, kPinServoPowerEnable, true);
         py32_write_bit(kRegGpioPullDownLow, kRegGpioPullDownHigh, kPinServoPowerEnable, false);
         py32_write_bit(kRegGpioPullUpLow, kRegGpioPullUpHigh, kPinServoPowerEnable, true);
+        py32_write_bit(kRegGpioDrvLow, kRegGpioDrvHigh, kPinServoPowerEnable, false);
         set_servo_power(true);
         // Configure WS2812 RGB LED bar pin (Pin 13) + LED count on Core 0 before tasks start
         if (!led_init()) {
@@ -158,20 +160,38 @@ bool BoardHal::led_init()
     return led_clear();
 }
 
-bool BoardHal::led_ensure_ready()
+bool BoardHal::ensure_py32_ready()
 {
     if (!has_led_bar()) return true;
-    const std::uint8_t gm_h = m5::In_I2C.readRegister8(kPy32Addr, kRegGpioModeHigh, kPy32I2cFreq);
-    if ((gm_h & kPinRgbLedMask) != 0u) {
-        return true;
+    bool all_ok = true;
+
+    // 1. Verify Pin 0 (Servo Power EN) stayed configured as Output + HIGH
+    const std::uint8_t gm_l = m5::In_I2C.readRegister8(kPy32Addr, kRegGpioModeLow, kPy32I2cFreq);
+    const std::uint8_t go_l = m5::In_I2C.readRegister8(kPy32Addr, kRegGpioOutLow, kPy32I2cFreq);
+    if ((gm_l & kPinServoPowerMask) == 0u || (go_l & kPinServoPowerMask) == 0u) {
+        ESP_LOGW(kTag, "PY32 Pin 0 servo power lost (M_L=0x%02X O_L=0x%02X) -> restoring",
+                 gm_l, go_l);
+        const bool s_dir = py32_write_bit(kRegGpioModeLow, kRegGpioModeHigh, kPinServoPowerEnable, true);
+        const bool s_pd = py32_write_bit(kRegGpioPullDownLow, kRegGpioPullDownHigh, kPinServoPowerEnable, false);
+        const bool s_pu = py32_write_bit(kRegGpioPullUpLow, kRegGpioPullUpHigh, kPinServoPowerEnable, true);
+        const bool s_drv = py32_write_bit(kRegGpioDrvLow, kRegGpioDrvHigh, kPinServoPowerEnable, false);
+        const bool s_out = set_servo_power(true);
+        all_ok = all_ok && s_dir && s_pd && s_pu && s_drv && s_out;
     }
-    ESP_LOGW(kTag, "PY32 Pin 13 mode lost (M_H=0x%02X) -> re-initializing LED bar", gm_h);
-    const bool dir_ok = py32_write_bit(kRegGpioModeLow, kRegGpioModeHigh, kPinRgbLed, true);
-    const bool pd_ok = py32_write_bit(kRegGpioPullDownLow, kRegGpioPullDownHigh, kPinRgbLed, false);
-    const bool pu_ok = py32_write_bit(kRegGpioPullUpLow, kRegGpioPullUpHigh, kPinRgbLed, true);
-    const bool drv_ok = py32_write_bit(kRegGpioDrvLow, kRegGpioDrvHigh, kPinRgbLed, false);
-    const bool cfg_ok = m5::In_I2C.writeRegister8(kPy32Addr, kRegLedCfg, led_count_, kPy32I2cFreq);
-    return dir_ok && pd_ok && pu_ok && drv_ok && cfg_ok;
+
+    // 2. Verify Pin 13 (WS2812 RGB LED bar) stayed configured as Output
+    const std::uint8_t gm_h = m5::In_I2C.readRegister8(kPy32Addr, kRegGpioModeHigh, kPy32I2cFreq);
+    if ((gm_h & kPinRgbLedMask) == 0u) {
+        ESP_LOGW(kTag, "PY32 Pin 13 LED mode lost (M_H=0x%02X) -> re-initializing", gm_h);
+        const bool dir_ok = py32_write_bit(kRegGpioModeLow, kRegGpioModeHigh, kPinRgbLed, true);
+        const bool pd_ok = py32_write_bit(kRegGpioPullDownLow, kRegGpioPullDownHigh, kPinRgbLed, false);
+        const bool pu_ok = py32_write_bit(kRegGpioPullUpLow, kRegGpioPullUpHigh, kPinRgbLed, true);
+        const bool drv_ok = py32_write_bit(kRegGpioDrvLow, kRegGpioDrvHigh, kPinRgbLed, false);
+        const bool cfg_ok = m5::In_I2C.writeRegister8(kPy32Addr, kRegLedCfg, led_count_, kPy32I2cFreq);
+        all_ok = all_ok && dir_ok && pd_ok && pu_ok && drv_ok && cfg_ok;
+    }
+
+    return all_ok;
 }
 
 bool BoardHal::led_write_rgb565_le(const std::uint8_t* data, std::size_t count)
