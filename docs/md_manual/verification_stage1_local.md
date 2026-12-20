@@ -16,7 +16,7 @@
 
 ```powershell
 cd stackchan-telepresence-system\pc
-.\.venv\Scripts\python.exe -m pytest -v
+.\scripts\run-tests.ps1
 ```
 
 - `test_protocol.py`: `STP v1` フレーミング、CRC16-CCITT、ブートログ混入からの自動再同期、破損パケット破棄、3 モード（`FACE` / `VIDEO` / `VIDEO_PRIVACY`）切替
@@ -29,7 +29,7 @@ cd stackchan-telepresence-system\pc
 
 ### 3.1 疎通プローブ
 ```powershell
-.\.venv\Scripts\python.exe -m telepresence probe
+.\scripts\probe.ps1
 ```
 以下を確認します：
 - `OK: Handshake succeeded!`
@@ -42,7 +42,7 @@ cd stackchan-telepresence-system\pc
 安全な小角度（Yaw ±10°、Pitch +8°/-5° → 正面復帰）での首振り、GC0308 カメラ JPEG 受信、顔モードでのリップシンク送信、通常映像モードおよびプライバシー保護（10×10 モザイク）映像モードへのテストカード JPEG 送信を自動で連続実行します：
 
 ```powershell
-.\.venv\Scripts\python.exe -m telepresence verify-stage1 --save-snapshot captures\stage1_cam.jpg --save-privacy-snapshot captures\stage1_privacy.jpg
+.\scripts\verify-stage1.ps1 --save-snapshot captures\stage1_cam.jpg --save-privacy-snapshot captures\stage1_privacy.jpg
 ```
 
 ---
@@ -52,7 +52,7 @@ cd stackchan-telepresence-system\pc
 ローカル検証コンソールを起動し、キーボード操作および CoreS3 本体の画面タップ切替メニューを確認します：
 
 ```powershell
-.\.venv\Scripts\python.exe -m telepresence local --synthetic-audio --no-virtual-cam
+.\scripts\start-local-gui.ps1 -SyntheticAudio -NoVirtualCam
 ```
 
 ### キーボード操作一覧

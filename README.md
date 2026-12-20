@@ -101,29 +101,29 @@ OBS Studio の導入・仮想カメラ登録・Discord Bot の作成／既存サ
 ```powershell
 cd stackchan-telepresence-system\pc
 
-# 疎通・ハードウェア確認
-.\.venv\Scripts\python.exe -m telepresence probe
+# 疎通・ハードウェア確認（バッテリー残量・サーボ・カメラ等）
+.\scripts\probe.ps1
 
-# 自動ハードウェア検証（首振り・カメラ・顔モード・映像モード）
-.\.venv\Scripts\python.exe -m telepresence verify-stage1
+# 自動ハードウェア検証（首振り・カメラ・顔モード・映像モード・LED・ダンス）
+.\scripts\verify-stage1.ps1
 
 # 対話型ローカル検証コンソール（キーボードで首振り・モード切替・映像確認）
-.\.venv\Scripts\python.exe -m telepresence local --synthetic-audio
+.\scripts\start-local-gui.ps1 -SyntheticAudio
 ```
-詳細は [docs/md_manual/verification_stage1_local.md](docs/md_manual/verification_stage1_local.md) を参照してください。
+詳細は [docs/md_manual/verification_stage1_local.md](docs/md_manual/verification_stage1_local.md) および [pc/scripts/README.md](pc/scripts/README.md) を参照してください。
 
 ### 3. Stage 2：Web会議連携（Discord BotボタンUI ＋ OBS Virtual Camera）
 ```powershell
 cd stackchan-telepresence-system\pc
 
-# （初回のみ）Web会議画面の遠隔参加者枠を選択
-.\.venv\Scripts\python.exe -m telepresence select-region --output capture_region.json
+# （初回・会議画面変更時）Web会議画面の遠隔参加者枠を選択
+.\scripts\select-region.ps1
 
 # Discord Bot + テレプレゼンス中継を起動（DISCORD_BOT_TOKEN は Windows ユーザー環境変数に設定推奨）
-.\.venv\Scripts\python.exe -m telepresence discord
+.\scripts\start-discord.ps1
 
 # Bot 操作だけ先にテストカードで確認したい場合
-.\.venv\Scripts\python.exe -m telepresence discord --video-source testcard
+.\scripts\start-discord.ps1 -VideoSource testcard
 ```
 Discord チャンネルで `/stackchan` を実行すると、上下左右（固定 15°/10°）・`正面` 復帰・3 つの専用表示モードボタン（`表示モード：ｽﾀｯｸﾁｬﾝの顔`／`表示モード：カメラ映像（そのまま）`／`表示モード：カメラ映像（プライバシー保護）`、選択中は緑ハイライト＆CoreS3 タッチ切替時も自動同期）・6 表情切替（通常／うれしい／おどろき／怒った／かなしい／ぎもん）の 18 ボタン操作パネル（バッテリー残量表示付き）と、直下にサブパネル（`✨ キラキラ` LED バー点灯トグル、`🕺 ドパガキダンス` 138 BPM パーティーダンストグル、4 段階音量ボタン `🔇 ミュート`／`🔉 小`／`🔊 中`／`📢 大`）が表示されます。複数人会議での運用パターン（オープン操作／ロール制限／スピーカービュー連携）、スマホ（Android / iPhone）参加時のコツ、Google Meet / Jitsi 併用手順は [docs/md_manual/verification_stage2_discord.md](docs/md_manual/verification_stage2_discord.md) を、既存サーバーへの Bot 招待 3 パターンは [docs/md_manual/setup_guide.md §4.3](docs/md_manual/setup_guide.md#43-既存共有サーバーへ-bot-を招待する手順権限に応じた-3-パターン) を参照してください。
 
@@ -133,7 +133,7 @@ Discord チャンネルで `/stackchan` を実行すると、上下左右（固�
 
 ```powershell
 cd stackchan-telepresence-system\pc
-.\.venv\Scripts\python.exe -m pytest -v
+.\scripts\run-tests.ps1
 ```
 
 ---

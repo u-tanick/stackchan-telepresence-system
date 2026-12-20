@@ -292,17 +292,17 @@
           </tr>
           <tr>
             <td><span class="pill pill-once">初回のみ</span></td>
-            <td>② ｽﾀｯｸﾁｬﾝ接続・ハードウェア確認（<code>probe</code> / <code>verify-stage1</code>）</td>
+            <td>② ｽﾀｯｸﾁｬﾝ接続・ハードウェア確認（<code>.\scripts\probe.ps1</code> / <code>verify-stage1.ps1</code>）</td>
             <td><span class="pill pill-close">閉じてOK</span></td>
           </tr>
           <tr>
             <td><span class="pill pill-every">会議のたび</span></td>
-            <td>③ 画面キャプチャ範囲の選択（<code>select-region</code>）</td>
+            <td>③ 画面キャプチャ範囲の選択（<code>.\scripts\select-region.ps1</code>）</td>
             <td><span class="pill pill-close">閉じてOK</span></td>
           </tr>
           <tr>
             <td><span class="pill pill-every">会議のたび</span></td>
-            <td>④ 本番起動（<code>telepresence discord</code>）＆ Web会議設定</td>
+            <td>④ 本番起動（<code>.\scripts\start-discord.ps1</code>）＆ Web会議設定</td>
             <td><span class="pill pill-keep">開いたまま（最小化OK）</span></td>
           </tr>
         </tbody>
@@ -345,11 +345,11 @@ python -m venv .venv
       </ol>
       <div class="code-wrap">cd stackchan-telepresence-system\pc
 
-# 疎通・ハードウェア確認
-.\.venv\Scripts\python.exe -m telepresence probe
+# 疎通・ハードウェア確認（バッテリー残量・サーボ・カメラ）
+.\scripts\probe.ps1
 
-# 自動ハードウェア検証（首振り・カメラ・顔モード・映像モード）
-.\.venv\Scripts\python.exe -m telepresence verify-stage1</div>
+# 自動ハードウェア検証（首振り・カメラ・顔モード・映像モード・LED・ダンス）
+.\scripts\verify-stage1.ps1</div>
       <div class="note">CoreS3 にファームウェアが書き込み済みであれば、ESP-IDF の導入は不要です。結果が出てプロンプトに戻ったら PowerShell は<strong>閉じてOK</strong>です。</div>
     </section>
 
@@ -365,7 +365,8 @@ python -m venv .venv
         <li>以下のコマンドを実行し、ｽﾀｯｸﾁｬﾝの画面（映像モード／プライバシー保護モード）に映したい範囲を選択します。</li>
       </ol>
       <div class="code-wrap">cd stackchan-telepresence-system\pc
-.\.venv\Scripts\python.exe -m telepresence select-region --output capture_region.json</div>
+.\scripts\select-region.ps1</div>
+      <div class="note">サブモニター側を選択する場合は <code>.\scripts\select-region.ps1 -Monitor 2</code> のようにモニター番号を指定できます。</div>
       <div class="ok"><code>capture_region.json</code> が保存されてコマンドが終了したら、PowerShell は<strong>閉じてOK</strong>です。</div>
     </section>
 
@@ -379,7 +380,7 @@ python -m venv .venv
         <li>以下のコマンドで本番起動します。</li>
       </ol>
       <div class="code-wrap">cd stackchan-telepresence-system\pc
-.\.venv\Scripts\python.exe -m telepresence discord</div>
+.\scripts\start-discord.ps1</div>
       <div class="warn"><strong>重要：</strong>このウィンドウを閉じると Bot の受信・首振り・リップシンク・OBS仮想カメラ出力がすべて停止します。会議中は<strong>開いたまま</strong>にしてください（右上の「－」ボタンで最小化しておくのはOKです）。終了したいときだけ <code>Ctrl + C</code> またはウィンドウを閉じます。</div>
       <ol start="2">
         <li>Web会議ツール（Discord のボイスチャンネル、または Google Meet / Jitsi）側で以下を設定します。

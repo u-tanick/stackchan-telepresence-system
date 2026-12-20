@@ -195,17 +195,17 @@ PRIVACY_BLOCK_SIZE=10
 ```powershell
 cd stackchan-telepresence-system\pc
 
-# 1. USB 疎通・ハードウェア状態の確認
-.\.venv\Scripts\python.exe -m telepresence probe
+# 1. USB 疎通・ハードウェア状態の確認（バッテリー残量・サーボ・カメラ）
+.\scripts\probe.ps1
 
 # 2. ローカル検証 GUI（矢印キーで首振り、M で顔/映像切替、T で擬似リップシンク、Q で終了）
-.\.venv\Scripts\python.exe -m telepresence local --synthetic-audio
+.\scripts\start-local-gui.ps1 -SyntheticAudio
 
 # 3. Discord Bot 起動確認（テストカード映像で単体テスト）
-.\.venv\Scripts\python.exe -m telepresence discord --video-source testcard
+.\scripts\start-discord.ps1 -VideoSource testcard
 ```
 
-`probe` で `OK: Handshake succeeded!` かつ `Camera OK: True` / `Servo OK: True` が表示され、`discord` 起動後に Discord チャンネルで `/stackchan` を実行して操作パネルが表示されればセットアップ完了です。
+`probe.ps1` で `OK: Handshake succeeded!` かつ `Camera OK: True` / `Servo OK: True` が表示され、`start-discord.ps1` 起動後に Discord チャンネルで `/stackchan` を実行して操作パネルが表示されればセットアップ完了です。用途別スクリプト一覧・オプションは [pc/scripts/README.md](../../pc/scripts/README.md) を参照してください。
 
 ---
 
@@ -214,12 +214,12 @@ cd stackchan-telepresence-system\pc
 Web参加者表示モード時に CoreS3 の画面へ映したい遠隔参加者の映像枠（Google Meet / Jitsi / Discord 等のウィンドウ領域）を指定します。
 
 1. Web会議ツール（Google Meet / Jitsi / Discord 等）で遠隔参加者のビデオ映像を表示します。
-2. 以下を実行してマウスドラッグで遠隔参加者の映像枠を選択し、`Enter` または `Space` で確定します：
+2. 以下を実行してマウスドラッグで遠隔参加者の映像枠を選択し、`Enter` または `Space` で確定します（サブモニターの場合は `-Monitor 2` を指定）：
    ```powershell
    cd stackchan-telepresence-system\pc
-   .\.venv\Scripts\python.exe -m telepresence select-region --output capture_region.json
+   .\scripts\select-region.ps1
    ```
-3. 選択範囲は `capture_region.json` に保存され、次回以降の `telepresence discord` 起動時に自動適用されます。
+3. 選択範囲は `capture_region.json` に保存され、次回以降の `.\scripts\start-discord.ps1` 起動時に自動適用されます。
 
 ---
 
