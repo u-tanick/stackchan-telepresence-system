@@ -12,7 +12,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from .controller import TelepresenceBridge
-from .protocol import DisplayMode, Expression
+from .protocol import DEFAULT_VOLUME_LEVEL, DisplayMode, Expression, VolumeLevel
 
 logger = logging.getLogger(__name__)
 
@@ -36,12 +36,26 @@ def format_mode_short_label(mode: DisplayMode) -> str:
     return "プライバシー"
 
 
+def format_volume_label(level: VolumeLevel) -> str:
+    labels = {
+        VolumeLevel.MUTE: "🔇 ミュート",
+        VolumeLevel.LOW: "🔉 小",
+        VolumeLevel.MEDIUM: "🔊 中",
+        VolumeLevel.HIGH: "📢 大",
+    }
+    return labels.get(VolumeLevel(level), "🔊 中")
+
+
 def format_extra_status_text(
-    led_on: bool, dance_on: bool = False, actor: Optional[str] = None
+    led_on: bool,
+    dance_on: bool = False,
+    actor: Optional[str] = None,
+    volume_level: VolumeLevel = DEFAULT_VOLUME_LEVEL,
 ) -> str:
     led_part = "✨ LED：🌈 ON" if led_on else "✨ LED：OFF"
     dance_part = "🕺 ダンス中！" if dance_on else "🕺 ダンス：OFF"
-    base = f"{led_part} ｜ {dance_part}"
+    vol_part = f"音量：{format_volume_label(volume_level)}"
+    base = f"{led_part} ｜ {dance_part} ｜ {vol_part}"
     if actor:
         return f"{base}（{actor}）"
     return base
@@ -341,11 +355,36 @@ class TelepresenceExtraView(discord.ui.View):
             self.btn_dance.label = "🕺 ドパガキダンス"
             self.btn_dance.style = discord.ButtonStyle.secondary
 
+        cur_vol = VolumeLevel(getattr(self.bridge, "volume_level", DEFAULT_VOLUME_LEVEL))
+        self.btn_vol_mute.style = (
+            discord.ButtonStyle.success
+            if cur_vol == VolumeLevel.MUTE
+            else discord.ButtonStyle.secondary
+        )
+        self.btn_vol_low.style = (
+            discord.ButtonStyle.success
+            if cur_vol == VolumeLevel.LOW
+            else discord.ButtonStyle.secondary
+        )
+        self.btn_vol_medium.style = (
+            discord.ButtonStyle.success
+            if cur_vol == VolumeLevel.MEDIUM
+            else discord.ButtonStyle.secondary
+        )
+        self.btn_vol_high.style = (
+            discord.ButtonStyle.success
+            if cur_vol == VolumeLevel.HIGH
+            else discord.ButtonStyle.secondary
+        )
+
     def _current_status_text(self, actor: Optional[str] = None) -> str:
         return format_extra_status_text(
             led_on=bool(getattr(self.bridge, "led_rainbow", False)),
             dance_on=bool(getattr(self.bridge, "dance_active", False)),
             actor=actor,
+            volume_level=VolumeLevel(
+                getattr(self.bridge, "volume_level", DEFAULT_VOLUME_LEVEL)
+            ),
         )
 
     async def _guard(
@@ -411,6 +450,45 @@ class TelepresenceExtraView(discord.ui.View):
             content=self._current_status_text(interaction.user.display_name),
             view=self,
         )
+
+    async def _set_volume(
+        self, interaction: discord.Interaction, level: VolumeLevel
+    ) -> None:
+        # Always allow Mute even if USB is transiently reconnecting
+        allow_offline = level == VolumeLevel.MUTE
+        if not await self._guard(interaction, allow_offline=allow_offline):
+            return
+        self.bridge.set_volume_level(level, play_sample=(level != VolumeLevel.MUTE))
+        self._sync_extra_button_styles()
+        await interaction.response.edit_message(
+            content=self._current_status_text(interaction.user.display_name),
+            view=self,
+        )
+
+    # Row 1: SE / Dance volume presets (Mute / Low / Medium[default] / High)
+    @discord.ui.button(label="🔇 ミュート", style=discord.ButtonStyle.secondary, row=1)
+    async def btn_vol_mute(
+        self, interaction: discord.Interaction, _: discord.ui.Button
+    ) -> None:
+        await self._set_volume(interaction, VolumeLevel.MUTE)
+
+    @discord.ui.button(label="🔉 小", style=discord.ButtonStyle.secondary, row=1)
+    async def btn_vol_low(
+        self, interaction: discord.Interaction, _: discord.ui.Button
+    ) -> None:
+        await self._set_volume(interaction, VolumeLevel.LOW)
+
+    @discord.ui.button(label="🔊 中", style=discord.ButtonStyle.success, row=1)
+    async def btn_vol_medium(
+        self, interaction: discord.Interaction, _: discord.ui.Button
+    ) -> None:
+        await self._set_volume(interaction, VolumeLevel.MEDIUM)
+
+    @discord.ui.button(label="📢 大", style=discord.ButtonStyle.secondary, row=1)
+    async def btn_vol_high(
+        self, interaction: discord.Interaction, _: discord.ui.Button
+    ) -> None:
+        await self._set_volume(interaction, VolumeLevel.HIGH)
 
 
 class PanelSyncManager:
@@ -609,6 +687,9 @@ def create_discord_bot(
             content=format_extra_status_text(
                 led_on=bool(getattr(bridge, "led_rainbow", False)),
                 dance_on=bool(getattr(bridge, "dance_active", False)),
+                volume_level=VolumeLevel(
+                    getattr(bridge, "volume_level", DEFAULT_VOLUME_LEVEL)
+                ),
             ),
             view=extra_view,
             wait=True,
@@ -633,6 +714,9 @@ def create_discord_bot(
             content=format_extra_status_text(
                 led_on=bool(getattr(bridge, "led_rainbow", False)),
                 dance_on=bool(getattr(bridge, "dance_active", False)),
+                volume_level=VolumeLevel(
+                    getattr(bridge, "volume_level", DEFAULT_VOLUME_LEVEL)
+                ),
             ),
             view=extra_view,
         )

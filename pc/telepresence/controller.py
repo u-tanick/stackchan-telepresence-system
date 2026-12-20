@@ -12,7 +12,16 @@ import numpy as np
 
 from .audio_meter import SystemAudioMeter
 from .device import StackchanDevice
-from .protocol import DEFAULT_LED_BRIGHTNESS, DeviceState, DisplayMode, Expression, LedMode
+from .protocol import (
+    DEFAULT_LED_BRIGHTNESS,
+    DEFAULT_VOLUME_LEVEL,
+    VOLUME_LEVEL_VALUES,
+    DeviceState,
+    DisplayMode,
+    Expression,
+    LedMode,
+    VolumeLevel,
+)
 from .video_source import TestCardSource, VideoSource
 from .virtual_cam import VirtualCameraOutput
 
@@ -61,6 +70,7 @@ class TelepresenceBridge:
         self._dance_active = False
         self._dance_sound = True
         self._last_dance_cmd_ts = 0.0
+        self._volume_level = DEFAULT_VOLUME_LEVEL
         self._camera_wanted = False
         self._last_mouth_level = 0.0
         self._video_tx_count = 0
@@ -136,6 +146,15 @@ class TelepresenceBridge:
         self._dance_sound = bool(sound)
         self._last_dance_cmd_ts = time.monotonic()
         return self.device.set_dance(self._dance_active, sound=self._dance_sound)
+
+    @property
+    def volume_level(self) -> VolumeLevel:
+        return self._volume_level
+
+    def set_volume_level(self, level: VolumeLevel, play_sample: bool = True) -> bool:
+        self._volume_level = VolumeLevel(level)
+        vol_u8 = VOLUME_LEVEL_VALUES[self._volume_level]
+        return self.device.set_volume(vol_u8, play_sample=play_sample and vol_u8 > 0)
 
     def get_latest_camera_bgr(self) -> Optional[np.ndarray]:
         with self._frame_lock:
@@ -222,6 +241,9 @@ class TelepresenceBridge:
         self._dance_active = False
         self._last_dance_cmd_ts = time.monotonic()
         self.device.set_dance(False, sound=False)
+        self.device.set_volume(
+            VOLUME_LEVEL_VALUES[self._volume_level], play_sample=False
+        )
         mode = LedMode.RAINBOW if self._led_rainbow else LedMode.OFF
         self.device.set_led(mode, self._led_brightness)
         if self._camera_wanted:

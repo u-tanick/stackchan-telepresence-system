@@ -371,6 +371,17 @@ void Protocol::dispatch_frame(std::uint8_t type, std::uint8_t flags, std::uint16
         send_state();
         break;
     }
+    case MsgType::VolumeCtrl: {
+        if (len < 1) break;
+        const std::uint8_t vol = payload[0];
+        const bool play_sample = (len >= 2) && ((payload[1] & 0x01u) != 0);
+        state_->speaker_volume.store(vol, std::memory_order_relaxed);
+        if (play_sample && vol > 0) {
+            state_->volume_sample_pending.store(true, std::memory_order_release);
+        }
+        send_state();
+        break;
+    }
     default:
         break;
     }

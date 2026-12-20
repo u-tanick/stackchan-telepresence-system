@@ -303,3 +303,32 @@ def test_state_19byte_extra_flags_backward_compatible():
     assert st19 is not None
     assert st19.dance_active is True
     assert st19.led_rainbow is True
+
+
+def test_volume_ctrl_encode_and_parse_roundtrip():
+    from telepresence.protocol import (
+        DEFAULT_VOLUME_LEVEL,
+        VOLUME_FLAG_SAMPLE,
+        VOLUME_LEVEL_VALUES,
+        VolumeLevel,
+        payload_volume_ctrl,
+    )
+
+    assert DEFAULT_VOLUME_LEVEL == VolumeLevel.MEDIUM
+    assert VOLUME_LEVEL_VALUES[VolumeLevel.MUTE] == 0
+    assert VOLUME_LEVEL_VALUES[VolumeLevel.LOW] == 80
+    assert VOLUME_LEVEL_VALUES[VolumeLevel.MEDIUM] == 140
+    assert VOLUME_LEVEL_VALUES[VolumeLevel.HIGH] == 215
+
+    assert payload_volume_ctrl(0, play_sample=True) == b"\x00\x00"
+    assert payload_volume_ctrl(80, play_sample=True) == bytes([80, VOLUME_FLAG_SAMPLE])
+    assert payload_volume_ctrl(140, play_sample=False) == bytes([140, 0])
+    assert payload_volume_ctrl(300, play_sample=True) == bytes([255, VOLUME_FLAG_SAMPLE])
+
+    parser = FrameParser()
+    raw = encode_frame(MsgType.VOLUME_CTRL, payload_volume_ctrl(215, play_sample=True), seq=7)
+    frames = parser.feed(raw)
+    assert len(frames) == 1
+    assert frames[0].msg_type == MsgType.VOLUME_CTRL
+    assert frames[0].payload == bytes([215, VOLUME_FLAG_SAMPLE])
+    assert parser.crc_errors == 0

@@ -27,6 +27,7 @@ class MsgType(IntEnum):
     BEEP = 0x31
     LED_CTRL = 0x32
     DANCE_CTRL = 0x33
+    VOLUME_CTRL = 0x34
 
     # CoreS3 -> PC
     PONG = 0x81
@@ -90,6 +91,23 @@ class LedMode(IntEnum):
 
 DEFAULT_LED_BRIGHTNESS = 100
 DANCE_FLAG_SOUND = 0x01
+VOLUME_FLAG_SAMPLE = 0x01
+
+
+class VolumeLevel(IntEnum):
+    MUTE = 0
+    LOW = 1
+    MEDIUM = 2
+    HIGH = 3
+
+
+VOLUME_LEVEL_VALUES = {
+    VolumeLevel.MUTE: 0,
+    VolumeLevel.LOW: 80,
+    VolumeLevel.MEDIUM: 140,
+    VolumeLevel.HIGH: 215,
+}
+DEFAULT_VOLUME_LEVEL = VolumeLevel.MEDIUM
 
 
 @dataclass(frozen=True)
@@ -276,6 +294,12 @@ def payload_led_ctrl(
 def payload_dance_ctrl(enabled: bool, sound: bool = True) -> bytes:
     flags = DANCE_FLAG_SOUND if sound else 0
     return struct.pack("<BB", 1 if enabled else 0, flags)
+
+
+def payload_volume_ctrl(volume: int, play_sample: bool = True) -> bytes:
+    v = max(0, min(255, int(volume)))
+    flags = VOLUME_FLAG_SAMPLE if (play_sample and v > 0) else 0
+    return struct.pack("<BB", v, flags)
 
 
 # --- Payload decoders (CoreS3 -> PC) ---

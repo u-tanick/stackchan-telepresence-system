@@ -29,8 +29,6 @@ constexpr std::uint32_t kDanceLedPeriodMs = 50;   // ~20 Hz dance strobe (friend
 constexpr std::uint32_t kDanceBeatMs = 435;       // 138 BPM
 constexpr std::uint32_t kDanceEighthMs = 217;     // Eighth-note step (~138 BPM)
 constexpr std::uint32_t kDanceUsbTimeoutMs = 5000;// Auto-stop dance if PC USB link drops
-constexpr std::uint8_t kNormalSpeakerVol = 128;
-constexpr std::uint8_t kDanceSpeakerVol = 155;
 
 // Original 138 BPM 8-bar (64 eighth-note, ~13.9s) Chinese-pentatonic Eurobeat rave chiptune.
 // Interleaves punchy low octave-3/4 bass pings with soaring A-minor/C-major pentatonic synth leads.
@@ -410,6 +408,8 @@ void display_task_entry(void* arg)
     bool prev_dance = false;
     std::uint32_t last_dance_eighth = 0xFFFFFFFFu;
     bool dance_touch_wait_release = false;
+    std::uint8_t applied_speaker_vol = st->speaker_volume.load(std::memory_order_relaxed);
+    M5.Speaker.setVolume(applied_speaker_vol);
 
     for (;;) {
         const std::uint32_t now = now_ms();
@@ -469,7 +469,18 @@ void display_task_entry(void* arg)
             }
         }
 
-        // Handle dance start / stop transitions cleanly (speaker volume/stop + LED restore)
+        // Apply dynamic SE / dance speaker volume (0 = Mute .. 255 = Max)
+        const std::uint8_t cur_vol = st->speaker_volume.load(std::memory_order_relaxed);
+        if (cur_vol != applied_speaker_vol) {
+            applied_speaker_vol = cur_vol;
+            M5.Speaker.setVolume(cur_vol);
+            if (cur_vol == 0) {
+                M5.Speaker.stop();
+                chime_step2_ms = 0;
+            }
+        }
+
+        // Handle dance start / stop transitions cleanly (speaker stop + LED restore)
         if (dance_now && !prev_dance) {
             menu_open = false;
             menu_wait_release = false;
@@ -479,10 +490,10 @@ void display_task_entry(void* arg)
             if (board != nullptr && board->has_led_bar()) {
                 (void)board->ensure_py32_ready();
             }
-            M5.Speaker.setVolume(kDanceSpeakerVol);
+            M5.Speaker.setVolume(cur_vol);
         } else if (!dance_now && prev_dance) {
             M5.Speaker.stop();
-            M5.Speaker.setVolume(kNormalSpeakerVol);
+            M5.Speaker.setVolume(cur_vol);
             last_dance_eighth = 0xFFFFFFFFu;
             // Restore pre-dance LED state immediately (clear if normal LED mode is OFF)
             if (board != nullptr && board->has_led_bar()) {
@@ -498,7 +509,7 @@ void display_task_entry(void* arg)
         prev_dance = dance_now;
 
         // Non-blocking 138 BPM 8-bit Chinese-pentatonic Eurobeat melody sequencer
-        if (dance_now && st->dance_sound_enabled.load(std::memory_order_relaxed)) {
+        if (dance_now && cur_vol > 0 && st->dance_sound_enabled.load(std::memory_order_relaxed)) {
             const std::uint32_t eighth_idx = dance_elapsed / kDanceEighthMs;
             if (eighth_idx != last_dance_eighth) {
                 last_dance_eighth = eighth_idx;
@@ -566,15 +577,27 @@ void display_task_entry(void* arg)
             }
         }
 
-        // Play pending second chime tone if scheduled (skip while dancing)
+        // Play volume-change sample chime when requested (skip while muted or dancing)
+        if (st->volume_sample_pending.exchange(false, std::memory_order_acq_rel)) {
+            if (!dance_now && cur_vol > 0) {
+                M5.Speaker.setVolume(cur_vol);
+                M5.Speaker.tone(660.0f, 70);
+                chime_step2_freq = 880;
+                chime_step2_ms = now + 85;
+            }
+        }
+
+        // Play pending second chime tone if scheduled (skip while dancing or muted)
         if (!dance_now && chime_step2_ms != 0 && now >= chime_step2_ms) {
-            M5.Speaker.tone(static_cast<float>(chime_step2_freq), 90);
+            if (cur_vol > 0) {
+                M5.Speaker.tone(static_cast<float>(chime_step2_freq), 90);
+            }
             chime_step2_ms = 0;
         }
 
-        // Handle PC-requested beep (skip while dancing)
+        // Handle PC-requested beep (skip while dancing or muted)
         if (st->beep_pending.exchange(false, std::memory_order_acq_rel)) {
-            if (!dance_now) {
+            if (!dance_now && cur_vol > 0) {
                 const std::uint16_t f = st->beep_freq_hz.load(std::memory_order_relaxed);
                 const std::uint16_t d = st->beep_duration_ms.load(std::memory_order_relaxed);
                 if (f >= 100 && f <= 8000 && d >= 10 && d <= 2000) {
@@ -625,18 +648,20 @@ void display_task_entry(void* arg)
                 menu_wait_release = false;
                 pressed_btn = -1;
             }
-            if (toast_mode == DisplayMode::Video) {
-                M5.Speaker.tone(660.0f, 80);
-                chime_step2_freq = 880;
-                chime_step2_ms = now + 95;
-            } else if (toast_mode == DisplayMode::VideoPrivacy) {
-                M5.Speaker.tone(740.0f, 80);
-                chime_step2_freq = 988;
-                chime_step2_ms = now + 95;
-            } else {
-                M5.Speaker.tone(880.0f, 80);
-                chime_step2_freq = 660;
-                chime_step2_ms = now + 95;
+            if (cur_vol > 0) {
+                if (toast_mode == DisplayMode::Video) {
+                    M5.Speaker.tone(660.0f, 80);
+                    chime_step2_freq = 880;
+                    chime_step2_ms = now + 95;
+                } else if (toast_mode == DisplayMode::VideoPrivacy) {
+                    M5.Speaker.tone(740.0f, 80);
+                    chime_step2_freq = 988;
+                    chime_step2_ms = now + 95;
+                } else {
+                    M5.Speaker.tone(880.0f, 80);
+                    chime_step2_freq = 660;
+                    chime_step2_ms = now + 95;
+                }
             }
         }
 

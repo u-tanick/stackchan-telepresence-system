@@ -63,7 +63,7 @@ bool BoardHal::begin()
         spk.task_priority = 4;
         spk.task_pinned_core = 1;
         M5.Speaker.config(spk);
-        M5.Speaker.setVolume(128);
+        M5.Speaker.setVolume(140);
         M5.Speaker.begin();
     }
 

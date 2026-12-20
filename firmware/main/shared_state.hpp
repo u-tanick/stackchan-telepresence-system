@@ -82,10 +82,12 @@ struct SharedState {
     // Connection liveness
     std::atomic<std::uint32_t> last_pc_rx_ms{0};
 
-    // Speaker beep request (handled by display_task to avoid race)
+    // Speaker beep & master SE/dance volume (0=mute..255=max, default 140=Medium)
     std::atomic<bool> beep_pending{false};
     std::atomic<std::uint16_t> beep_freq_hz{880};
     std::atomic<std::uint16_t> beep_duration_ms{100};
+    std::atomic<std::uint8_t> speaker_volume{140};
+    std::atomic<bool> volume_sample_pending{false};
 
     // M5_BASE RGB LED bar control (handled exclusively by display_task on m5::In_I2C)
     std::atomic<std::uint8_t> led_mode{static_cast<std::uint8_t>(LedMode::Off)};

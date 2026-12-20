@@ -13,10 +13,12 @@ from telepresence.controller import TelepresenceBridge
 from telepresence.protocol import (
     ACTIVE_EXPRESSIONS,
     DEFAULT_LED_BRIGHTNESS,
+    VOLUME_LEVEL_VALUES,
     DeviceState,
     DisplayMode,
     Expression,
     LedMode,
+    VolumeLevel,
 )
 from telepresence.video_source import (
     CaptureRegion,
@@ -42,6 +44,7 @@ class FakeDevice:
         self.camera_ctrl_calls = []
         self.led_calls = []
         self.dance_calls = []
+        self.volume_calls = []
 
     @property
     def state(self) -> DeviceState:
@@ -74,6 +77,10 @@ class FakeDevice:
 
     def set_dance(self, enabled: bool, sound: bool = True) -> bool:
         self.dance_calls.append((enabled, sound))
+        return True
+
+    def set_volume(self, volume: int, play_sample: bool = True) -> bool:
+        self.volume_calls.append((volume, play_sample))
         return True
 
 
@@ -396,5 +403,35 @@ def test_bridge_resyncs_dance_and_led_on_device_reconnect():
         dev.on_state(DeviceState(dance_active=False))
         assert bridge.dance_active is False
         assert len(extra_events) == 1
+    finally:
+        bridge.stop()
+
+
+def test_bridge_volume_presets_and_reconnect_sync():
+    dev = FakeDevice()
+    bridge = TelepresenceBridge(
+        device=dev,
+        audio_meter=FakeAudio(0.0),
+        video_source=TestCardSource(),
+    )
+    assert bridge.volume_level == VolumeLevel.MEDIUM
+    bridge.start(enable_camera=False)
+    try:
+        assert bridge.set_volume_level(VolumeLevel.LOW, play_sample=True) is True
+        assert bridge.volume_level == VolumeLevel.LOW
+        assert dev.volume_calls[-1] == (VOLUME_LEVEL_VALUES[VolumeLevel.LOW], True)
+
+        assert bridge.set_volume_level(VolumeLevel.MUTE, play_sample=True) is True
+        assert bridge.volume_level == VolumeLevel.MUTE
+        # Mute never requests sample chime
+        assert dev.volume_calls[-1] == (0, False)
+
+        assert bridge.set_volume_level(VolumeLevel.HIGH, play_sample=True) is True
+        assert dev.volume_calls[-1] == (VOLUME_LEVEL_VALUES[VolumeLevel.HIGH], True)
+
+        # Reconnect re-syncs chosen volume quietly (play_sample=False)
+        dev.volume_calls.clear()
+        dev.on_connected()
+        assert dev.volume_calls == [(VOLUME_LEVEL_VALUES[VolumeLevel.HIGH], False)]
     finally:
         bridge.stop()

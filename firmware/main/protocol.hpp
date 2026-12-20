@@ -21,6 +21,7 @@ enum class MsgType : std::uint8_t {
     Beep = 0x31,
     LedCtrl = 0x32,
     DanceCtrl = 0x33,
+    VolumeCtrl = 0x34,
 
     // CoreS3 -> PC
     Pong = 0x81,

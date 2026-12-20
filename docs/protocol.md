@@ -35,14 +35,15 @@
 | `0x30` | `CAMERA_CTRL` | `enable:u8, fps_max:u8, quality:u8` | CoreS3 内蔵カメラ配信の有効/無効・上限FPS・JPEG品質（`10..95`, 大きいほど高画質）を制御。 |
 | `0x31` | `BEEP` | `freq_hz:u16, duration_ms:u16` | 確認音を鳴動。 |
 | `0x32` | `LED_CTRL` | `mode:u8, brightness:u8` | `M5_BASE` 背面 12-LED RGB バー（PY32 @ I2C `0x6F`）を制御。`mode`: `0`=消灯(`OFF`), `1`=レインボーアニメーション(`RAINBOW`)、`brightness`: `0..255`（既定 `100`）。`TakaoBase` では安全に無視。 |
-| `0x33` | `DANCE_CTRL` | `enabled:u8, flags:u8` | ドパガキダンスモード（138 BPM 同期：首振り振付・ネオンディスコ画面・ビート連動高速 LED ストロボ・8bit チップチューン）を制御。`enabled`: `0`=OFF（正面復帰＆消音＆LED復元）, `1`=ON、`flags`: `bit0`=スピーカー再生 ON/OFF（既定 `1`）。CoreS3 画面タップでも即時停止。 |
+| `0x33` | `DANCE_CTRL` | `enabled:u8, flags:u8` | ドパガキダンスモード（138 BPM 同期：首振り振付・ネオンディスコ画面・ビート連動高速 LED ストロボ・8bit チップチューン）を制御。`enabled`: `0`=OFF（正面復帰＆消音＆LED復元）, `1`=ON、`flags`: `bit0`=スピーカー再生 ON/OFF（既定 `1`）。CoreS3 画面タップ・5秒USB断でも自動停止。 |
+| `0x34` | `VOLUME_CTRL` | `volume:u8, flags:u8` | SE／ドパガキダンス共通スピーカー音量を設定（`0`=ミュート, `80`=小, `140`=中[既定], `215`=大、`0..255`）。`flags`: `bit0`=変更時に確認サンプル音を再生（ミュート時は無音）。 |
 
 ### 2.2 CoreS3 → PC
 
 | Type | Name | Payload | Description |
 | --- | --- | --- | --- |
 | `0x81` | `PONG` | `ts_ms:u32` | `PING` への応答。 |
-| `0x82` | `STATE` | `display_mode:u8, camera_enabled:u8, camera_ok:u8, servo_ok:u8, board_kind:u8, yaw_x10:i16, pitch_x10:i16, yaw_min:i16, yaw_max:i16, pitch_min:i16, pitch_max:i16, battery_pct:i8` | CoreS3 の現在状態スナップショット（18バイト）。`board_kind`: `0`=Unknown, `1`=M5Base, `2`=TakaoBase。`battery_pct`: `0..100` または `-1`(未取得)。 |
+| `0x82` | `STATE` | `display_mode:u8, camera_enabled:u8, camera_ok:u8, servo_ok:u8, board_kind:u8, yaw_x10:i16, pitch_x10:i16, yaw_min:i16, yaw_max:i16, pitch_min:i16, pitch_max:i16, battery_pct:i8 [, extra_flags:u8]` | CoreS3 の現在状態スナップショット（19バイト、18バイト後方互換）。`board_kind`: `0`=Unknown, `1`=M5Base, `2`=TakaoBase。`battery_pct`: `0..100` または `-1`(未取得)。`extra_flags`: `bit0`=dance_active, `bit1`=led_rainbow。 |
 | `0x90` | `CAMERA_FRAME` | `width:u16, height:u16, jpeg_bytes...` | CoreS3 内蔵カメラ映像（JPEG）。 |
 | `0x91` | `MODE_CHANGED` | `display_mode:u8, source:u8` | 表示モード変更通知。`display_mode`: `0`/`1`/`2`、`source`: `0`=画面タッチメニュー, `1`=PCコマンド。 |
 | `0x92` | `LOG` | `utf8_text...` | ファームウェアからのデバッグログ文字列。 |

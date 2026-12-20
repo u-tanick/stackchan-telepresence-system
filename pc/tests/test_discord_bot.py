@@ -22,9 +22,11 @@ from telepresence.discord_bot import (
 from telepresence.protocol import (
     ACTIVE_EXPRESSIONS,
     BoardKind,
+    DEFAULT_VOLUME_LEVEL,
     DeviceState,
     DisplayMode,
     Expression,
+    VolumeLevel,
     next_display_mode,
 )
 
@@ -71,6 +73,8 @@ class DummyBridge:
         self.led_toggle_calls: list[bool] = []
         self.dance_active = False
         self.dance_toggle_calls: list[tuple[bool, bool]] = []
+        self.volume_level = DEFAULT_VOLUME_LEVEL
+        self.volume_calls: list[tuple[VolumeLevel, bool]] = []
         self.on_mode_changed = None
 
     @property
@@ -88,6 +92,11 @@ class DummyBridge:
     def set_dance(self, enabled: bool, sound: bool = True) -> bool:
         self.dance_active = bool(enabled)
         self.dance_toggle_calls.append((self.dance_active, sound))
+        return True
+
+    def set_volume_level(self, level: VolumeLevel, play_sample: bool = True) -> bool:
+        self.volume_level = VolumeLevel(level)
+        self.volume_calls.append((self.volume_level, play_sample))
         return True
 
 
@@ -297,13 +306,24 @@ def test_discord_extra_view_led_and_dance_toggles_and_guards():
             bridge, allowed_channel_id=555, cooldown_sec=0.0
         )
         buttons = [c for c in extra.children if isinstance(c, discord.ui.Button)]
-        assert len(buttons) == 2
-        assert [b.row for b in buttons] == [0, 0]
-        btn_led, btn_dance = buttons
+        assert len(buttons) == 6
+        assert [b.row for b in buttons] == [0, 0, 1, 1, 1, 1]
+        btn_led, btn_dance, btn_mute, btn_low, btn_med, btn_high = buttons
         assert btn_led.label == "✨ キラキラ"
         assert btn_led.style == discord.ButtonStyle.secondary
         assert btn_dance.label == "🕺 ドパガキダンス"
         assert btn_dance.style == discord.ButtonStyle.secondary
+        assert [b.label for b in (btn_mute, btn_low, btn_med, btn_high)] == [
+            "🔇 ミュート",
+            "🔉 小",
+            "🔊 中",
+            "📢 大",
+        ]
+        # Default volume is Medium (green highlight)
+        assert btn_med.style == discord.ButtonStyle.success
+        assert btn_mute.style == discord.ButtonStyle.secondary
+        assert btn_low.style == discord.ButtonStyle.secondary
+        assert btn_high.style == discord.ButtonStyle.secondary
 
         # Channel guard rejects clicks from wrong channel
         rejected = {}
@@ -399,5 +419,30 @@ def test_discord_extra_view_led_and_dance_toggles_and_guards():
         assert btn_dance.label == "🕺 ドパガキダンス"
         assert btn_dance.style == discord.ButtonStyle.secondary
         assert "CoreS3 タップ停止" in extra_edits[-1]
+
+        # Volume preset buttons update active highlight and trigger sample chime except Mute
+        bridge.device.connected = True
+        await btn_low.callback(ok_inter)
+        assert bridge.volume_level == VolumeLevel.LOW
+        assert bridge.volume_calls[-1] == (VolumeLevel.LOW, True)
+        assert btn_low.style == discord.ButtonStyle.success
+        assert btn_med.style == discord.ButtonStyle.secondary
+
+        await btn_high.callback(ok_inter)
+        assert bridge.volume_level == VolumeLevel.HIGH
+        assert bridge.volume_calls[-1] == (VolumeLevel.HIGH, True)
+        assert btn_high.style == discord.ButtonStyle.success
+        assert btn_low.style == discord.ButtonStyle.secondary
+
+        await btn_mute.callback(ok_inter)
+        assert bridge.volume_level == VolumeLevel.MUTE
+        assert bridge.volume_calls[-1] == (VolumeLevel.MUTE, False)
+        assert btn_mute.style == discord.ButtonStyle.success
+        assert btn_high.style == discord.ButtonStyle.secondary
+
+        # Mute is still allowed even when device is transiently offline
+        bridge.device.connected = False
+        await btn_mute.callback(ok_inter)
+        assert bridge.volume_level == VolumeLevel.MUTE
 
     asyncio.run(_run())

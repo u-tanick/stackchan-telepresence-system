@@ -35,6 +35,7 @@ from .protocol import (
     payload_servo_config,
     payload_servo_move,
     payload_set_mode,
+    payload_volume_ctrl,
 )
 
 logger = logging.getLogger(__name__)
@@ -200,6 +201,11 @@ class StackchanDevice:
 
     def set_dance(self, enabled: bool, sound: bool = True) -> bool:
         return self._send(MsgType.DANCE_CTRL, payload_dance_ctrl(enabled, sound=sound))
+
+    def set_volume(self, volume: int, play_sample: bool = True) -> bool:
+        return self._send(
+            MsgType.VOLUME_CTRL, payload_volume_ctrl(volume, play_sample=play_sample)
+        )
 
     # --- Internal ---
 
