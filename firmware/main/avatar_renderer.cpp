@@ -575,16 +575,33 @@ void AvatarRenderer::render_expression_popup(M5Canvas& canvas, Expression expr,
         break;
     }
     case Expression::Angry: {
-        // Classic Stack-chan `#` anger mark (open center preserves translucent backdrop)
-        const int rr = std::max(8, static_cast<int>(std::lround(36.0f * s)));
-        const int half_bar = std::max(4, static_cast<int>(std::lround(15.0f * s)));
-        const int stroke = std::max(2, static_cast<int>(std::lround(6.5f * s)));
-        // Two parallel vertical bars
-        canvas.fillRect(cx - half_bar, cy - rr, stroke, rr * 2, accent);
-        canvas.fillRect(cx + half_bar - stroke, cy - rr, stroke, rr * 2, accent);
-        // Two parallel horizontal bars
-        canvas.fillRect(cx - rr, cy - half_bar, rr * 2, stroke, accent);
-        canvas.fillRect(cx - rr, cy + half_bar - stroke, rr * 2, stroke, accent);
+        // Classic 4-corner manga / Stack-chan anger mark (`💢`): four curved outward-facing
+        // corner arcs with rounded tips and an open `+` center (not a `#` hash grid).
+        const int arm_c = std::max(10, static_cast<int>(std::lround(36.0f * s)));
+        const int r_out = std::max(8, static_cast<int>(std::lround(30.5f * s)));
+        const int r_in = std::max(4, static_cast<int>(std::lround(21.5f * s)));
+        const int r_mid = (r_out + r_in) / 2;
+        const int cap_r = std::max(2, (r_out - r_in) / 2);
+
+        // Top-left corner (arc 0..90 deg around (cx - arm_c, cy - arm_c))
+        canvas.fillArc(cx - arm_c, cy - arm_c, r_out, r_in, 0.0f, 90.0f, accent);
+        canvas.fillCircle(cx - arm_c + r_mid, cy - arm_c, cap_r, accent);
+        canvas.fillCircle(cx - arm_c, cy - arm_c + r_mid, cap_r, accent);
+
+        // Top-right corner (arc 90..180 deg around (cx + arm_c, cy - arm_c))
+        canvas.fillArc(cx + arm_c, cy - arm_c, r_out, r_in, 90.0f, 180.0f, accent);
+        canvas.fillCircle(cx + arm_c, cy - arm_c + r_mid, cap_r, accent);
+        canvas.fillCircle(cx + arm_c - r_mid, cy - arm_c, cap_r, accent);
+
+        // Bottom-right corner (arc 180..270 deg around (cx + arm_c, cy + arm_c))
+        canvas.fillArc(cx + arm_c, cy + arm_c, r_out, r_in, 180.0f, 270.0f, accent);
+        canvas.fillCircle(cx + arm_c - r_mid, cy + arm_c, cap_r, accent);
+        canvas.fillCircle(cx + arm_c, cy + arm_c - r_mid, cap_r, accent);
+
+        // Bottom-left corner (arc 270..360 deg around (cx - arm_c, cy + arm_c))
+        canvas.fillArc(cx - arm_c, cy + arm_c, r_out, r_in, 270.0f, 360.0f, accent);
+        canvas.fillCircle(cx - arm_c, cy + arm_c - r_mid, cap_r, accent);
+        canvas.fillCircle(cx - arm_c + r_mid, cy + arm_c, cap_r, accent);
         break;
     }
     case Expression::Sad: {
